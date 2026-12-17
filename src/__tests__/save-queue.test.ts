@@ -2,7 +2,9 @@ import { SaveQueue } from "../utils/settings/save-queue";
 
 function gate() {
   let open!: () => void;
-  const wait = new Promise<void>(resolve => { open = resolve; });
+  const wait = new Promise<void>((resolve) => {
+    open = resolve;
+  });
   return { open, wait };
 }
 
@@ -11,14 +13,19 @@ test("keeps stable snapshots and resolves edits only after the corresponding wri
   const first = gate();
   const last = gate();
   const writes: number[][] = [];
-  let busy = 0, peak = 0, done = false;
-  const queue = new SaveQueue(() => state, async snapshot => {
-    busy++;
-    peak = Math.max(peak, busy);
-    await (writes.length ? last : first).wait;
-    writes.push([snapshot.group.a, snapshot.group.b]);
-    busy--;
-  });
+  let busy = 0,
+    peak = 0,
+    done = false;
+  const queue = new SaveQueue(
+    () => state,
+    async (snapshot) => {
+      busy++;
+      peak = Math.max(peak, busy);
+      await (writes.length ? last : first).wait;
+      writes.push([snapshot.group.a, snapshot.group.b]);
+      busy--;
+    }
+  );
   const start = queue.request();
   const jobs = [];
   for (let i = 1; i <= 100; i++) {
@@ -27,7 +34,9 @@ test("keeps stable snapshots and resolves edits only after the corresponding wri
     state.group.b = -i;
     jobs.push(queue.request());
   }
-  const end = Promise.all(jobs).then(() => { done = true; });
+  const end = Promise.all(jobs).then(() => {
+    done = true;
+  });
   const flushes = [queue.flush(), queue.flush()];
   expect(queue.hasPendingChanges()).toBe(true);
   first.open();
@@ -37,15 +46,27 @@ test("keeps stable snapshots and resolves edits only after the corresponding wri
   last.open();
   await Promise.all([...flushes, end]);
   expect(peak).toBe(1);
-  expect(writes).toEqual([[0, 0], [100, -100]]);
+  expect(writes).toEqual([
+    [0, 0],
+    [100, -100]
+  ]);
   expect(queue.hasPendingChanges()).toBe(false);
 });
 
 test("debounce belongs to the plugin, flush cancels the timer and awaits the shared batch", async () => {
   const disk = gate();
-  let calls = 0, early = false;
-  const queue = new SaveQueue(() => ({ value: 1 }), async () => { calls++; await disk.wait; });
-  const one = queue.request(150).then(() => { early = true; });
+  let calls = 0,
+    early = false;
+  const queue = new SaveQueue(
+    () => ({ value: 1 }),
+    async () => {
+      calls++;
+      await disk.wait;
+    }
+  );
+  const one = queue.request(150).then(() => {
+    early = true;
+  });
   const two = queue.request(150);
   await Promise.resolve();
   expect(calls).toBe(0);
@@ -59,15 +80,19 @@ test("debounce belongs to the plugin, flush cancels the timer and awaits the sha
 
 test("a failed version stays dirty, has one close retry and recovers with the next edit", async () => {
   const state = { a: 1, b: 0 };
-  const saved: typeof state[] = [];
+  const saved: (typeof state)[] = [];
   const failures: boolean[] = [];
-  const queue = new SaveQueue(() => state, async data => {
-    saved.push(data);
-    if (saved.length <= 2) throw Error("simulated");
-  }, retry => failures.push(retry));
+  const queue = new SaveQueue(
+    () => state,
+    async (data) => {
+      saved.push(data);
+      if (saved.length <= 2) throw Error("simulated");
+    },
+    (retry) => failures.push(retry)
+  );
   await expect(queue.request()).rejects.toThrow();
   expect(queue.hasPendingChanges()).toBe(true);
-  await Promise.all([queue.flush(), queue.flush()].map(p => expect(p).rejects.toThrow()));
+  await Promise.all([queue.flush(), queue.flush()].map((p) => expect(p).rejects.toThrow()));
   await expect(queue.flush()).rejects.toThrow();
   expect(saved.length).toBe(2);
   expect(failures).toEqual([false, true]);
@@ -80,9 +105,15 @@ test("a failed version stays dirty, has one close retry and recovers with the ne
 test("new writes waiting behind a failed batch still drain and shutdown rejects late edits", async () => {
   const disk = gate();
   let calls = 0;
-  const queue = new SaveQueue(() => ({}), async () => {
-    if (++calls === 1) { await disk.wait; throw Error("first"); }
-  });
+  const queue = new SaveQueue(
+    () => ({}),
+    async () => {
+      if (++calls === 1) {
+        await disk.wait;
+        throw Error("first");
+      }
+    }
+  );
   const first = queue.request();
   const second = queue.request(150);
   const closing = queue.stop();
@@ -91,4 +122,25 @@ test("new writes waiting behind a failed batch still drain and shutdown rejects 
   await Promise.all([second, closing]);
   await expect(queue.request()).rejects.toThrow();
   expect(calls).toBe(2);
+});
+
+test("a close during a failing write shares exactly one recovery attempt", async () => {
+  const disk = gate();
+  let attempts = 0;
+  const queue = new SaveQueue(
+    () => ({ enabled: true }),
+    async () => {
+      if (++attempts === 1) {
+        await disk.wait;
+        throw Error("offline");
+      }
+    }
+  );
+  const edit = queue.request();
+  const closing = Promise.all([queue.flush(), queue.stop()]);
+  disk.open();
+  await expect(edit).rejects.toThrow();
+  await closing;
+  expect(attempts).toBe(2);
+  expect(queue.hasPendingChanges()).toBe(false);
 });

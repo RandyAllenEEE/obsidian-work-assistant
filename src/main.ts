@@ -562,7 +562,7 @@ export default class CalendarPlugin extends Plugin {
     }
     if (!settingsEqual(previous.assistant.tasks, next.assistant.tasks)) {
       await this.configureTaskSync();
-      if (this.stopped || this.pendingApplication) return;
+      if (this.stopped) return;
     }
 
     const periodicChanged = !settingsEqual(previous.periodicNotes, next.periodicNotes)

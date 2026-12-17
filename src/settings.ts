@@ -1,3 +1,6 @@
+import { observe, reportApplyError } from "./utils/settings/lifecycle";
+import { fieldsFor } from "./utils/settings/fields";
+import { SettingsAccess } from "./utils/settings/access";
 import { createSettingsList } from "./settings-list";
 import * as obsidian from "obsidian";
 import { Setting, Platform, Notice } from "obsidian";
@@ -208,6 +211,11 @@ export const defaultSettings: ISettings = {
 
 export class CalendarSettingsTab extends SearchableTab {
   private plugin: CalendarPlugin;
+  private readonly access = new SettingsAccess(
+    () => this.plugin.options,
+    next => this.plugin.writeOptions(() => next),
+    true
+  );
 
   constructor(app: App, plugin: CalendarPlugin) {
     super(app, plugin);
@@ -229,7 +237,7 @@ export class CalendarSettingsTab extends SearchableTab {
   }
   private buildSections(root: SettingsTree | HTMLElement): void {
     const lang = getLanguage();
-    const { periodicNotes, wordCount } = this.plugin.options;
+    const { periodicNotes } = this.plugin.options;
     this.addLocaleOverrideSetting(
       "page" in root ? root.group(root.items, "general") : createSettingsList(root),
       lang
@@ -322,18 +330,12 @@ export class CalendarSettingsTab extends SearchableTab {
         );
 
         // Timeline Complication
-        rows(container).field(
-          "settings-timeline-title",
-          "settings-timeline-desc",
-          { type: "toggle" },
-          () => this.plugin.options.periodicNotes.timelineComplication,
-          async (value) => {
-            await this.plugin.writeOptions((old) => ({
-              ...old,
-              periodicNotes: { ...old.periodicNotes, timelineComplication: value }
-            }));
-          }
-        );
+        fieldsFor(rows(container), this.access).field({
+          name: "settings-timeline-title",
+          desc: "settings-timeline-desc",
+          control: { type: "toggle" },
+          path: "periodicNotes.timelineComplication"
+        });
       }
     );
 
@@ -349,18 +351,12 @@ export class CalendarSettingsTab extends SearchableTab {
         })),
       (container) => {
         // 3.1 Status Bar
-        this.addSubToggle(
-          container,
-          "settings-word-count-status-bar-title",
-          "settings-word-count-status-bar-desc",
-          wordCount.statusBar,
-          true,
-          (val) =>
-            this.plugin.writeOptions((old) => ({
-              ...old,
-              wordCount: { ...old.wordCount, statusBar: val }
-            }))
-        );
+        fieldsFor(rows(container), this.access).field({
+          name: "settings-word-count-status-bar-title",
+          desc: "settings-word-count-status-bar-desc",
+          control: { type: "toggle" },
+          path: "wordCount.statusBar"
+        });
 
         this.addWordCountStatsMdPathSetting(container, lang);
         this.addWordCountShockThresholdSetting(container, lang);
@@ -394,20 +390,7 @@ export class CalendarSettingsTab extends SearchableTab {
     this.addPomodoroSettings(root, lang);
   }
 
-  // Helper for sub-toggles
-  private addSubToggle(
-    container: Target,
-    name: string,
-    desc: string,
-    _value: boolean,
-    _enabled: boolean,
-    onChange: (value: boolean) => void
-  ): void {
-    rows(container).field(name, desc, { type: "toggle" }, () => this.plugin.options.wordCount.statusBar, onChange);
-  }
-
   private addAssistantSettings(root: SettingsTree | HTMLElement, lang: Language): void {
-    const { assistant } = this.plugin.options;
 
     this.addCollapsibleSection(
       root,
@@ -533,21 +516,12 @@ export class CalendarSettingsTab extends SearchableTab {
           },
           (contentEl) => {
             // City
-            rows(contentEl).field(
-              "settings-weather-city",
-              "settings-weather-city-desc",
-              { type: "text", placeholder: "Beijing, Shanghai" },
-              () => this.plugin.options.assistant.weather.city,
-              async (value) => {
-                await this.plugin.writeOptions((old) => ({
-                  ...old,
-                  assistant: {
-                    ...old.assistant,
-                    weather: { ...old.assistant.weather, city: value }
-                  }
-                }));
-              }
-            );
+            fieldsFor(rows(contentEl), this.access).field({
+              name: "settings-weather-city",
+              desc: "settings-weather-city-desc",
+              control: { type: "text", placeholder: "Beijing, Shanghai" },
+              path: "assistant.weather.city"
+            });
 
             // Token Secret
             rows(contentEl).custom("settings-weather-token", "settings-weather-token-desc", (tokenSetting) => {
@@ -555,22 +529,22 @@ export class CalendarSettingsTab extends SearchableTab {
               if (SecretComponent && this.app.secretStorage) {
                 const sc = new SecretComponent(this.app, tokenSetting.controlEl);
                 sc.setValue(this.plugin.options.assistant.weather.tokenSecretId || "");
-                sc.onChange(async (value: string) => {
+                sc.onChange(observe(async (value: string) => {
                   await this.plugin.writeOptions((old) => ({
                     ...old,
                     assistant: { ...old.assistant, weather: { ...old.assistant.weather, tokenSecretId: value } }
                   }));
-                });
+                }));
               } else {
                 tokenSetting.addText((text) => {
                   text.inputEl.type = "password";
                   text.setValue(this.plugin.options.assistant.weather.tokenSecretId || "");
-                  text.onChange(async (value) => {
+                  text.onChange(observe(async (value) => {
                     return this.plugin.writeOptions((old) => ({
                       ...old,
                       assistant: { ...old.assistant, weather: { ...old.assistant.weather, tokenSecretId: value } }
                     }));
-                  });
+                  }));
                 });
               }
             });
@@ -581,78 +555,49 @@ export class CalendarSettingsTab extends SearchableTab {
               if (SecretComponent && this.app.secretStorage) {
                 const sc = new SecretComponent(this.app, hostSetting.controlEl);
                 sc.setValue(this.plugin.options.assistant.weather.hostSecretId || "");
-                sc.onChange(async (value: string) => {
+                sc.onChange(observe(async (value: string) => {
                   await this.plugin.writeOptions((old) => ({
                     ...old,
                     assistant: { ...old.assistant, weather: { ...old.assistant.weather, hostSecretId: value } }
                   }));
-                });
+                }));
               } else {
                 hostSetting.addText((text) => {
                   text.setPlaceholder("e.g. abc-123.qweatherapi.com");
                   text.setValue(this.plugin.options.assistant.weather.hostSecretId || "");
-                  text.onChange(async (value) => {
+                  text.onChange(observe(async (value) => {
                     return this.plugin.writeOptions((old) => ({
                       ...old,
                       assistant: { ...old.assistant, weather: { ...old.assistant.weather, hostSecretId: value } }
                     }));
-                  });
+                  }));
                 });
               }
             });
 
             // Refresh Interval
-            rows(contentEl).field(
-              "settings-weather-interval",
-              "settings-weather-interval-desc",
-              { type: "number", min: 1 },
-              () => this.plugin.options.assistant.weather.refreshInterval,
-              async (value) => {
-                const num = value;
-                await this.plugin.writeOptions((old) => ({
-                  ...old,
-                  assistant: {
-                    ...old.assistant,
-                    weather: { ...old.assistant.weather, refreshInterval: num }
-                  }
-                }));
-              }
-            );
+            fieldsFor(rows(contentEl), this.access).field({
+              name: "settings-weather-interval",
+              desc: "settings-weather-interval-desc",
+              control: { type: "number", min: 1 },
+              path: "assistant.weather.refreshInterval"
+            });
 
             // Daily Refresh Interval
-            rows(contentEl).field(
-              "settings-weather-daily-interval",
-              "settings-weather-daily-interval-desc",
-              { type: "number", min: 1 },
-              () => this.plugin.options.assistant.weather.dailyRefreshInterval,
-              async (value) => {
-                const num = value;
-                await this.plugin.writeOptions((old) => ({
-                  ...old,
-                  assistant: {
-                    ...old.assistant,
-                    weather: { ...old.assistant.weather, dailyRefreshInterval: num }
-                  }
-                }));
-              }
-            );
+            fieldsFor(rows(contentEl), this.access).field({
+              name: "settings-weather-daily-interval",
+              desc: "settings-weather-daily-interval-desc",
+              control: { type: "number", min: 1 },
+              path: "assistant.weather.dailyRefreshInterval"
+            });
 
             // Warnings
-            rows(contentEl).field(
-              "settings-weather-warnings-enable",
-              "settings-weather-warnings-desc",
-              { type: "toggle" },
-              () => this.plugin.options.assistant.weather.warnings,
-              async (value) => {
-                await this.plugin.writeOptions((old) => ({
-                  ...old,
-                  assistant: {
-                    ...old.assistant,
-                    weather: { ...old.assistant.weather, warnings: value }
-                  }
-                }));
-              }
-            );
+            fieldsFor(rows(contentEl), this.access).field({
+              name: "settings-weather-warnings-enable",
+              desc: "settings-weather-warnings-desc",
+              control: { type: "toggle" },
+              path: "assistant.weather.warnings"
+            });
           },
           false // 默认收起
         );
@@ -661,19 +606,12 @@ export class CalendarSettingsTab extends SearchableTab {
   }
 
   addDotThresholdSetting(container: Target, _lang: Language): void {
-    rows(container).field(
-      "settings-words-per-dot",
-      "settings-words-per-dot-desc",
-      { type: "number", placeholder: String(DEFAULT_WORDS_PER_DOT), min: 1 },
-      () => this.plugin.options.periodicNotes.wordsPerDot,
-      async (value) => {
-        const num = value;
-        await this.plugin.writeOptions((old) => ({
-          ...old,
-          periodicNotes: { ...old.periodicNotes, wordsPerDot: num }
-        }));
-      }
-    );
+    fieldsFor(rows(container), this.access).field({
+      name: "settings-words-per-dot",
+      desc: "settings-words-per-dot-desc",
+      control: { type: "number", placeholder: String(DEFAULT_WORDS_PER_DOT), min: 1 },
+      path: "periodicNotes.wordsPerDot"
+    });
   }
 
   addWeekStartSetting(container: Target, lang: Language): void {
@@ -689,21 +627,12 @@ export class CalendarSettingsTab extends SearchableTab {
     localizedWeekdays.forEach((day, i) => {
       options[weekdays[i]] = day;
     });
-    rows(container).field(
-      "settings-start-week",
-      "settings-start-week-desc",
-      { type: "dropdown", options },
-      () => this.plugin.options.assistant.calendar.weekStart,
-      async (value) => {
-        await this.plugin.writeOptions((old) => ({
-          ...old,
-          assistant: {
-            ...old.assistant,
-            calendar: { ...old.assistant.calendar, weekStart: value as IWeekStartOption }
-          }
-        }));
-      }
-    );
+    fieldsFor(rows(container), this.access).field({
+      name: "settings-start-week",
+      desc: "settings-start-week-desc",
+      control: { type: "dropdown", options },
+      path: "assistant.calendar.weekStart"
+    });
   }
 
   addLocaleOverrideSetting(container: Target, lang: Language): void {
@@ -734,21 +663,12 @@ export class CalendarSettingsTab extends SearchableTab {
   }
 
   addConfirmCreateSetting(container: Target, _lang: Language): void {
-    rows(container).field(
-      "settings-confirm-create",
-      "settings-confirm-create-desc",
-      { type: "toggle" },
-      () => this.plugin.options.assistant.calendar.shouldConfirmBeforeCreate,
-      async (value) => {
-        await this.plugin.writeOptions((old) => ({
-          ...old,
-          assistant: {
-            ...old.assistant,
-            calendar: { ...old.assistant.calendar, shouldConfirmBeforeCreate: value }
-          }
-        }));
-      }
-    );
+    fieldsFor(rows(container), this.access).field({
+      name: "settings-confirm-create",
+      desc: "settings-confirm-create-desc",
+      control: { type: "toggle" },
+      path: "assistant.calendar.shouldConfirmBeforeCreate"
+    });
   }
 
   addWordCountColorRangeSettings(container: Target, lang: Language): void {
@@ -857,7 +777,7 @@ export class CalendarSettingsTab extends SearchableTab {
     rows(container).custom("settings-reset-ranges", "settings-reset-ranges-desc", (row) => {
       row.addButton((button) => {
         button.setButtonText(t("placeholder-reset", lang));
-        button.onClick(async () => {
+        button.onClick(observe(async () => {
           const defaultRanges = [
             { min: 0, max: 149, opacity: 0.44 },
             { min: 150, max: 399, opacity: 0.6 },
@@ -873,40 +793,28 @@ export class CalendarSettingsTab extends SearchableTab {
             }
           }));
           this.refreshSettings();
-        });
+        }));
       });
     });
   }
 
   addHeatmapRefreshIntervalSetting(container: Target, _lang: Language): void {
-    rows(container).field(
-      "settings-heatmap-refresh-interval",
-      "settings-heatmap-refresh-interval-desc",
-      { type: "number", placeholder: String(DEFAULT_REFRESH_INTERVAL), min: 100 },
-      () => this.plugin.options.wordCount.heatmap.refreshInterval,
-      async (value) => {
-        const num = value;
-        await this.plugin.writeOptions((old) => ({
-          ...old,
-          wordCount: {
-            ...old.wordCount,
-            heatmap: { ...old.wordCount.heatmap, refreshInterval: num }
-          }
-        }));
-      }
-    );
+    fieldsFor(rows(container), this.access).field({
+      name: "settings-heatmap-refresh-interval",
+      desc: "settings-heatmap-refresh-interval-desc",
+      control: { type: "number", placeholder: String(DEFAULT_REFRESH_INTERVAL), min: 100 },
+      path: "wordCount.heatmap.refreshInterval"
+    });
   }
 
   addWordCountStatsMdPathSetting(container: Target, _lang: Language): void {
-    rows(container).field(
-      "settings-word-count-stats-md-path",
-      "settings-word-count-stats-md-path-desc",
-      { type: "text", placeholder: "stats.md" },
-      () => this.plugin.options.wordCount.statsMdPath,
-      async (value) => {
-        await this.plugin.writeOptions((old) => ({ wordCount: { ...old.wordCount, statsMdPath: value.trim() } }));
-      }
-    );
+    fieldsFor(rows(container), this.access).field({
+      name: "settings-word-count-stats-md-path",
+      desc: "settings-word-count-stats-md-path-desc",
+      control: { type: "text", placeholder: "stats.md" },
+      path: "wordCount.statsMdPath",
+      toStorage: value => value.trim()
+    });
   }
 
   addWordCountShockThresholdSetting(container: Target, lang: Language): void {
@@ -936,41 +844,21 @@ export class CalendarSettingsTab extends SearchableTab {
   }
 
   addWordCountDebounceDelaySetting(container: Target, _lang: Language): void {
-    rows(container).field(
-      "settings-word-count-debounce-delay",
-      "settings-word-count-debounce-delay-desc",
-      { type: "number", placeholder: "2000" },
-      () => this.plugin.options.wordCount.debounceDelay,
-      async (value) => {
-        const num = value;
-        await this.plugin.writeOptions((old) => ({
-          ...old,
-          wordCount: {
-            ...old.wordCount,
-            debounceDelay: num
-          }
-        }));
-      }
-    );
+    fieldsFor(rows(container), this.access).field({
+      name: "settings-word-count-debounce-delay",
+      desc: "settings-word-count-debounce-delay-desc",
+      control: { type: "number", placeholder: "2000" },
+      path: "wordCount.debounceDelay"
+    });
   }
 
   addWordCountAutoSaveIntervalSetting(container: Target, _lang: Language): void {
-    rows(container).field(
-      "settings-word-count-auto-save-interval",
-      "settings-word-count-auto-save-interval-desc",
-      { type: "number", placeholder: "30000" },
-      () => this.plugin.options.wordCount.autoSaveInterval,
-      async (value) => {
-        const num = value;
-        await this.plugin.writeOptions((old) => ({
-          ...old,
-          wordCount: {
-            ...old.wordCount,
-            autoSaveInterval: num
-          }
-        }));
-      }
-    );
+    fieldsFor(rows(container), this.access).field({
+      name: "settings-word-count-auto-save-interval",
+      desc: "settings-word-count-auto-save-interval-desc",
+      control: { type: "number", placeholder: "30000" },
+      path: "wordCount.autoSaveInterval"
+    });
   }
 
   addWordCountIgnoredFilesSetting(container: Target, _lang: Language): void {
@@ -1003,56 +891,29 @@ Inbox/              # Folder prefix match (includes subfolders)
   private addTaskSyncSettings(container: Target, lang: Language): void {
     const tasks = this.plugin.options.assistant.tasks;
 
-    rows(container).field(
-      "settings-tasks-sync-interval",
-      "settings-tasks-sync-interval-desc",
-      { type: "number", placeholder: "5" },
-      () => this.plugin.options.assistant.tasks.syncInterval,
-      async (value) => {
-        const syncInterval = Math.max(0, Math.trunc(value) || 0);
-        await this.plugin.writeOptions((old) => ({
-          ...old,
-          assistant: {
-            ...old.assistant,
-            tasks: { ...old.assistant.tasks, syncInterval }
-          }
-        }));
-      }
-    );
+    fieldsFor(rows(container), this.access).field({
+      name: "settings-tasks-sync-interval",
+      desc: "settings-tasks-sync-interval-desc",
+      control: { type: "number", placeholder: "5" },
+      path: "assistant.tasks.syncInterval",
+      toStorage: value => Math.max(0, Math.trunc(value) || 0)
+    });
 
     this.addTaskExcludedPathsSetting(container, lang);
 
-    rows(container).field(
-      "settings-tasks-include-link",
-      "settings-tasks-include-link-desc",
-      { type: "toggle" },
-      () => this.plugin.options.assistant.tasks.includeObsidianLink,
-      async (value) => {
-        await this.plugin.writeOptions((old) => ({
-          ...old,
-          assistant: {
-            ...old.assistant,
-            tasks: { ...old.assistant.tasks, includeObsidianLink: value }
-          }
-        }));
-      }
-    );
+    fieldsFor(rows(container), this.access).field({
+      name: "settings-tasks-include-link",
+      desc: "settings-tasks-include-link-desc",
+      control: { type: "toggle" },
+      path: "assistant.tasks.includeObsidianLink"
+    });
 
-    rows(container).field(
-      "settings-tasks-auto-notices",
-      "settings-tasks-auto-notices-desc",
-      { type: "toggle" },
-      () => this.plugin.options.assistant.tasks.showAutoSyncNotifications,
-      async (value) => {
-        await this.plugin.writeOptions((old) => ({
-          ...old,
-          assistant: {
-            ...old.assistant,
-            tasks: { ...old.assistant.tasks, showAutoSyncNotifications: value }
-          }
-        }));
-      }
-    );
+    fieldsFor(rows(container), this.access).field({
+      name: "settings-tasks-auto-notices",
+      desc: "settings-tasks-auto-notices-desc",
+      control: { type: "toggle" },
+      path: "assistant.tasks.showAutoSyncNotifications"
+    });
 
     this.addTaskCalendarSettings(container, lang, tasks.calendar);
   }
@@ -1106,13 +967,10 @@ Inbox/              # Folder prefix match (includes subfolders)
     desc: string,
     placeholder: string
   ): void {
-    rows(container).field(
-      name,
-      desc || undefined,
-      { type: "text", placeholder },
-      () => this.plugin.options.assistant.tasks.calendar?.[key] ?? "",
-      (value) => this.updateTaskCalendar({ [key]: value })
-    );
+    fieldsFor(rows(container), this.access).field({
+      name, desc: desc || undefined, control: { type: "text", placeholder },
+      path: `assistant.tasks.calendar.${key}` as const
+    });
   }
 
   private addTaskPasswordSetting(container: Target, lang: Language, calendar: TaskCalendarSettings): void {
@@ -1121,9 +979,9 @@ Inbox/              # Folder prefix match (includes subfolders)
       if (SecretComponent && this.app.secretStorage) {
         const sc = new SecretComponent(this.app, passwordSetting.controlEl);
         sc.setValue(calendar.passwordSecretId || "");
-        sc.onChange(async (value: string) => {
+        sc.onChange(observe(async (value: string) => {
           await this.updateTaskCalendar({ passwordSecretId: value });
-        });
+        }));
       } else {
         passwordSetting.controlEl.createDiv({
           cls: "setting-item-description",
@@ -1174,7 +1032,6 @@ Inbox/              # Folder prefix match (includes subfolders)
   addMediaSettings(root: SettingsTree | HTMLElement, lang: Language): void {
     const isWin = Platform.isWin;
     const title = "media-control-title";
-    const { enabled } = this.plugin.options.media;
 
     this.addCollapsibleSection(
       root,
@@ -1201,7 +1058,6 @@ Inbox/              # Folder prefix match (includes subfolders)
 
   addPomodoroSettings(root: SettingsTree | HTMLElement, _lang: Language): void {
     const title = "pomo-title";
-    const pomo = this.plugin.options.pomodoro;
 
     this.addCollapsibleSection(
       root,
@@ -1220,87 +1076,47 @@ Inbox/              # Folder prefix match (includes subfolders)
           () => true,
           null, // No state change
           (timeContentEl) => {
-            rows(timeContentEl).field(
-              "settings-pomo-work",
-              "settings-pomo-work-desc",
-              { type: "number", min: 1 },
-              () => this.plugin.options.pomodoro.work,
-              async (value) => {
-                const num = value;
-                await this.plugin.writeOptions((old) => ({
-                  ...old,
-                  pomodoro: { ...old.pomodoro, work: num }
-                }));
-              }
-            );
+            fieldsFor(rows(timeContentEl), this.access).field({
+              name: "settings-pomo-work",
+              desc: "settings-pomo-work-desc",
+              control: { type: "number", min: 1 },
+              path: "pomodoro.work"
+            });
 
-            rows(timeContentEl).field(
-              "settings-pomo-short-break",
-              "settings-pomo-short-break-desc",
-              { type: "number", min: 1 },
-              () => this.plugin.options.pomodoro.shortBreak,
-              async (value) => {
-                const num = value;
-                await this.plugin.writeOptions((old) => ({
-                  ...old,
-                  pomodoro: { ...old.pomodoro, shortBreak: num }
-                }));
-              }
-            );
+            fieldsFor(rows(timeContentEl), this.access).field({
+              name: "settings-pomo-short-break",
+              desc: "settings-pomo-short-break-desc",
+              control: { type: "number", min: 1 },
+              path: "pomodoro.shortBreak"
+            });
 
-            rows(timeContentEl).field(
-              "settings-pomo-long-break",
-              "settings-pomo-long-break-desc",
-              { type: "number", min: 1 },
-              () => this.plugin.options.pomodoro.longBreak,
-              async (value) => {
-                const num = value;
-                await this.plugin.writeOptions((old) => ({
-                  ...old,
-                  pomodoro: { ...old.pomodoro, longBreak: num }
-                }));
-              }
-            );
+            fieldsFor(rows(timeContentEl), this.access).field({
+              name: "settings-pomo-long-break",
+              desc: "settings-pomo-long-break-desc",
+              control: { type: "number", min: 1 },
+              path: "pomodoro.longBreak"
+            });
 
-            rows(timeContentEl).field(
-              "settings-pomo-long-break-interval",
-              "settings-pomo-long-break-interval-desc",
-              { type: "number", min: 1 },
-              () => this.plugin.options.pomodoro.longBreakInterval,
-              async (value) => {
-                const num = value;
-                await this.plugin.writeOptions((old) => ({
-                  ...old,
-                  pomodoro: { ...old.pomodoro, longBreakInterval: num }
-                }));
-              }
-            );
+            fieldsFor(rows(timeContentEl), this.access).field({
+              name: "settings-pomo-long-break-interval",
+              desc: "settings-pomo-long-break-interval-desc",
+              control: { type: "number", min: 1 },
+              path: "pomodoro.longBreakInterval"
+            });
 
-            rows(timeContentEl).field(
-              "settings-pomo-auto-cycles",
-              "settings-pomo-auto-cycles-desc",
-              { type: "number", min: 0 },
-              () => this.plugin.options.pomodoro.autoCycles,
-              async (value) => {
-                const num = value;
-                await this.plugin.writeOptions((old) => ({
-                  ...old,
-                  pomodoro: { ...old.pomodoro, autoCycles: num }
-                }));
-              }
-            );
+            fieldsFor(rows(timeContentEl), this.access).field({
+              name: "settings-pomo-auto-cycles",
+              desc: "settings-pomo-auto-cycles-desc",
+              control: { type: "number", min: 0 },
+              path: "pomodoro.autoCycles"
+            });
 
-            rows(timeContentEl).field(
-              "settings-pomo-continuous",
-              "settings-pomo-continuous-desc",
-              { type: "toggle" },
-              () => this.plugin.options.pomodoro.continuous,
-              (val) =>
-                this.plugin.writeOptions((old) => ({
-                  ...old,
-                  pomodoro: { ...old.pomodoro, continuous: val }
-                }))
-            );
+            fieldsFor(rows(timeContentEl), this.access).field({
+              name: "settings-pomo-continuous",
+              desc: "settings-pomo-continuous-desc",
+              control: { type: "toggle" },
+              path: "pomodoro.continuous"
+            });
           },
           false, // Default closed
           true // Show toggle for collapsing/expanding
@@ -1313,35 +1129,19 @@ Inbox/              # Folder prefix match (includes subfolders)
           () => true,
           null, // No state change
           (notificationContentEl) => {
-            rows(notificationContentEl).field(
-              "settings-notification-sound",
-              "settings-notification-sound-desc",
-              { type: "toggle" },
-              () => this.plugin.options.pomodoro.notification.sound,
-              (val) =>
-                this.plugin.writeOptions((old) => ({
-                  ...old,
-                  pomodoro: {
-                    ...old.pomodoro,
-                    notification: { ...old.pomodoro.notification, sound: val }
-                  }
-                }))
-            );
+            fieldsFor(rows(notificationContentEl), this.access).field({
+              name: "settings-notification-sound",
+              desc: "settings-notification-sound-desc",
+              control: { type: "toggle" },
+              path: "pomodoro.notification.sound"
+            });
 
-            rows(notificationContentEl).field(
-              "settings-use-system-notification",
-              "settings-use-system-notification-desc",
-              { type: "toggle" },
-              () => this.plugin.options.pomodoro.notification.system,
-              (val) =>
-                this.plugin.writeOptions((old) => ({
-                  ...old,
-                  pomodoro: {
-                    ...old.pomodoro,
-                    notification: { ...old.pomodoro.notification, system: val }
-                  }
-                }))
-            );
+            fieldsFor(rows(notificationContentEl), this.access).field({
+              name: "settings-use-system-notification",
+              desc: "settings-use-system-notification-desc",
+              control: { type: "toggle" },
+              path: "pomodoro.notification.system"
+            });
           },
           false, // Default closed
           true // Show toggle for collapsing/expanding
@@ -1354,7 +1154,7 @@ Inbox/              # Folder prefix match (includes subfolders)
     container: Target,
     granularity: "day" | "week" | "month" | "quarter" | "year",
     label: Parameters<typeof t>[0],
-    config: PeriodicConfig,
+    _config: PeriodicConfig,
     _lang: Language
   ): void {
     this.addCollapsibleSection(
@@ -1372,38 +1172,20 @@ Inbox/              # Folder prefix match (includes subfolders)
       },
       (contentEl) => {
         // Format
-        rows(contentEl).field(
-          "settings-periodic-format",
-          "settings-periodic-format-desc",
-          { type: "text", placeholder: "YYYY-MM-DD" },
-          () => this.plugin.options.periodicNotes[granularity].format,
-          async (value) => {
-            await this.plugin.writeOptions((old) => ({
-              ...old,
-              periodicNotes: {
-                ...old.periodicNotes,
-                [granularity]: { ...old.periodicNotes[granularity], format: value }
-              }
-            }));
-          }
-        );
+        fieldsFor(rows(contentEl), this.access).field({
+          name: "settings-periodic-format",
+          desc: "settings-periodic-format-desc",
+          control: { type: "text", placeholder: "YYYY-MM-DD" },
+          path: `periodicNotes.${granularity}.format` as const
+        });
 
         // Folder
-        rows(contentEl).field(
-          "settings-periodic-folder",
-          "settings-periodic-folder-desc",
-          { type: "text", placeholder: "Daily/" },
-          () => this.plugin.options.periodicNotes[granularity].folder,
-          async (value) => {
-            await this.plugin.writeOptions((old) => ({
-              ...old,
-              periodicNotes: {
-                ...old.periodicNotes,
-                [granularity]: { ...old.periodicNotes[granularity], folder: value }
-              }
-            }));
-          }
-        );
+        fieldsFor(rows(contentEl), this.access).field({
+          name: "settings-periodic-folder",
+          desc: "settings-periodic-folder-desc",
+          control: { type: "text", placeholder: "Daily/" },
+          path: `periodicNotes.${granularity}.folder` as const
+        });
 
         // Template
         const templateTitleKey = `template-title-${granularity}` as Parameters<typeof t>[0];
@@ -1412,7 +1194,7 @@ Inbox/              # Folder prefix match (includes subfolders)
             textfield.setPlaceholder(DEFAULT_PERIODIC_TEMPLATE_PATH[granularity]);
             textfield.setValue(this.plugin.options.periodicNotes[granularity].templatePath ?? "");
             new FileSuggest(this.app, textfield.inputEl);
-            textfield.onChange(async (value) => {
+            textfield.onChange(observe(async (value) => {
               return this.plugin.writeOptions((old) => ({
                 ...old,
                 periodicNotes: {
@@ -1423,26 +1205,17 @@ Inbox/              # Folder prefix match (includes subfolders)
                   }
                 }
               }));
-            });
+            }));
           });
         });
 
         // Open at Startup
-        rows(contentEl).field(
-          "settings-periodic-open-at-startup",
-          "settings-periodic-open-at-startup-desc",
-          { type: "toggle" },
-          () => this.plugin.options.periodicNotes[granularity].openAtStartup,
-          async (value) => {
-            await this.plugin.writeOptions((old) => ({
-              ...old,
-              periodicNotes: {
-                ...old.periodicNotes,
-                [granularity]: { ...old.periodicNotes[granularity], openAtStartup: value }
-              }
-            }));
-          }
-        );
+        fieldsFor(rows(contentEl), this.access).field({
+          name: "settings-periodic-open-at-startup",
+          desc: "settings-periodic-open-at-startup-desc",
+          control: { type: "toggle" },
+          path: `periodicNotes.${granularity}.openAtStartup` as const
+        });
       },
       false // Default closed
     );
@@ -1502,7 +1275,7 @@ Inbox/              # Folder prefix match (includes subfolders)
           currentState = value; // Update internal state
           // Only call onToggle if it's provided (not null)
           if (onToggle !== null) {
-            onToggle(value);
+            void onToggle(value).catch(reportApplyError);
           }
         });
       });
