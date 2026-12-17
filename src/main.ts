@@ -20,6 +20,7 @@ import type { SystemMediaMonitor } from "./smtc/SystemMediaMonitor";
 
 import { ConfirmationModal } from "./ui/modal";
 import { AssistantLeafCoordinator } from "./ui/assistantLeafCoordinator";
+import { enabledPeriods } from "./periodic/enabled-periods";
 import type { Granularity, PeriodicNotesConfig } from "./periodic/types";
 import {
   isMetaPressed,
@@ -172,6 +173,8 @@ export default class CalendarPlugin extends Plugin {
   private statusBarEl: HTMLElement;
   private pomoStatusBarEl: HTMLElement | null = null;
   public timer: Timer;
+  private registeredPeriods: Granularity[] = [];
+  private taskCommandsRegistered = false;
   private ribbonEl: HTMLElement | null;
   public cache: PeriodicNotesCache | null = null;
   private debouncedSync: () => void;
@@ -578,7 +581,7 @@ export default class CalendarPlugin extends Plugin {
     }
   }
 
-  private configureRibbonIcons(): void {
+  private configureRibbonIcons(granularity?: Granularity): void {
     const RIBBON_ICON_CLASS = 'obsidian-work-assistant-ribbon-icon';
 
     // Robust cleanup: Remove by class in case reference was lost or duplicate created
@@ -589,12 +592,7 @@ export default class CalendarPlugin extends Plugin {
       this.ribbonEl = null;
     }
 
-    const granularities: Granularity[] = ["day", "week", "month", "quarter", "year"];
-    // Access nested periodicNotes
-    const enabledGranularities = granularities.filter(g => (this.options.periodicNotes as PeriodicNotesConfig)[g]?.enabled);
-
-    if (enabledGranularities.length) {
-      const granularity = enabledGranularities[0];
+    if (granularity) {
       this.ribbonEl = this.addRibbonIcon(
         `calendar-${granularity}`,
         getOpenPresentLabel(granularity, this.getObsidianLanguage()),
@@ -618,19 +616,20 @@ export default class CalendarPlugin extends Plugin {
   }
 
   private configureCommands(): void {
-    const granularities: Granularity[] = ["day", "week", "month", "quarter", "year"];
-
-    granularities.forEach(g => {
-      getCommands(this.app, this, g).forEach(cmd => {
+    const previous = this.registeredPeriods;
+    const next = enabledPeriods(this.options.periodicNotes);
+    for (const period of previous) {
+      if (next.includes(period)) continue;
+      for (const cmd of getCommands(this.app, this, period)) {
         this.app.commands.removeCommand(`${this.manifest.id}:${cmd.id}`);
-      });
-    });
-
-    if (!this.options.periodicNotes.enabled) return;
-
-    granularities.filter(g => (this.options.periodicNotes as PeriodicNotesConfig)[g]?.enabled).forEach(granularity => {
-      getCommands(this.app, this, granularity).forEach(this.addCommand.bind(this));
-    });
+      }
+    }
+    for (const period of next) {
+      if (previous.includes(period)) continue;
+      getCommands(this.app, this, period).forEach(this.addCommand.bind(this));
+    }
+    if (previous[0] !== next[0]) this.configureRibbonIcons(next[0]);
+    this.registeredPeriods = next;
   }
 
   public async openPeriodicNote(
@@ -990,6 +989,9 @@ export default class CalendarPlugin extends Plugin {
   }
 
   private configureTaskSyncCommands(): void {
+    const enabled = this.options.assistant.tasks.enabled && !!this.taskSyncManager;
+    if (this.taskCommandsRegistered === enabled) return;
+    this.taskCommandsRegistered = enabled;
     const commandIds = [
       "sync-tasks-now",
       "sync-tasks-dry-run",
@@ -998,7 +1000,7 @@ export default class CalendarPlugin extends Plugin {
     ];
     commandIds.forEach((id) => this.app.commands.removeCommand(`${this.manifest.id}:${id}`));
 
-    if (!this.options.assistant.tasks.enabled || !this.taskSyncManager) return;
+    if (!enabled) return;
 
     const lang = this.getObsidianLanguage();
     this.addCommand({
@@ -1026,11 +1028,7 @@ export default class CalendarPlugin extends Plugin {
   private configurePeriodicNotes(): void {
     this.configureCache();
 
-    if (this.options.periodicNotes.enabled) {
-      this.initPeriodicNotes();
-    } else {
-      this.unloadPeriodicNotes();
-    }
+    this.configureCommands();
     this.configureTimeline();
   }
 
@@ -1051,16 +1049,6 @@ export default class CalendarPlugin extends Plugin {
         weeklyNotes.reindex({});
       }
     }
-  }
-
-  private initPeriodicNotes(): void {
-    this.configureCommands();
-    this.configureRibbonIcons();
-  }
-
-  private unloadPeriodicNotes(): void {
-    this.configureCommands();
-    this.configureRibbonIcons();
   }
 
   private configureTimeline(): void {
