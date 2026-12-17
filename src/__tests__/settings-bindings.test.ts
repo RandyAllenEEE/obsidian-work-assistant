@@ -1,5 +1,5 @@
 import { SettingsAccess } from "../utils/settings/access";
-import { fieldsFor } from "../utils/settings/fields";
+import { fieldsFor, settingsOf } from "../utils/settings/fields";
 import type { Fields } from "../searchable-settings";
 
 test("uses live typed paths without overwriting siblings, creating keys or mutating a store", async () => {
@@ -86,5 +86,21 @@ test("only applies the newest change even when the value returns to an earlier i
     onChanged: value => { applied.push(value); }
   });
   await Promise.all([change(true), change(false), change(true)]);
+  expect(applied).toEqual([true]);
+});
+
+test("rebuilding the settings tree does not revive an older edit of the same path", async () => {
+  const owner = { settings: { enabled: false }, saveSettings: () => Promise.resolve() };
+  const applied: boolean[] = [];
+  const render = () => {
+    let change!: (value: boolean) => Promise<void>;
+    const rows = { field: (...args: unknown[]) => { change = args[4] as typeof change; } } as Pick<Fields, "field">;
+    fieldsFor(rows, settingsOf(owner)).field({
+      name: "enabled", control: { type: "toggle" }, path: "enabled",
+      onChanged: value => { applied.push(value); }
+    });
+    return change;
+  };
+  await Promise.all([render()(true), render()(false), render()(true)]);
   expect(applied).toEqual([true]);
 });

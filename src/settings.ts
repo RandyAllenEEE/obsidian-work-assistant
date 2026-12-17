@@ -702,19 +702,19 @@ export class CalendarSettingsTab extends SearchableTab {
           minInput.value = "0";
         }
 
-        minInput.addEventListener("change", (e: Event) => {
+        minInput.addEventListener("change", observe(async (e: Event) => {
           const target = e.target as HTMLInputElement;
           // Deep copy ranges
           const newRanges = this.plugin.options.wordCount.heatmap.colorRanges.map((entry) => ({ ...entry }));
           newRanges[index].min = Number(target.value);
-          this.plugin.writeOptions((old) => ({
+          await this.plugin.writeOptions((old) => ({
             ...old,
             wordCount: {
               ...old.wordCount,
               heatmap: { ...old.wordCount.heatmap, colorRanges: newRanges }
             }
           }));
-        });
+        }));
 
         const maxInput = inputsContainer.createEl("input", {
           type: range.max === Infinity ? "text" : "number",
@@ -730,18 +730,18 @@ export class CalendarSettingsTab extends SearchableTab {
           maxInput.value = range.max === Infinity ? "" : String(range.max);
         }
 
-        maxInput.addEventListener("change", (e) => {
+        maxInput.addEventListener("change", observe(async (e: Event) => {
           const target = e.target as HTMLInputElement;
           const newRanges = this.plugin.options.wordCount.heatmap.colorRanges.map((entry) => ({ ...entry }));
           newRanges[index].max = target.value === "" ? Infinity : Number(target.value);
-          this.plugin.writeOptions((old) => ({
+          await this.plugin.writeOptions((old) => ({
             ...old,
             wordCount: {
               ...old.wordCount,
               heatmap: { ...old.wordCount.heatmap, colorRanges: newRanges }
             }
           }));
-        });
+        }));
 
         const opacityInput = inputsContainer.createEl("input", {
           type: "number",
@@ -750,18 +750,18 @@ export class CalendarSettingsTab extends SearchableTab {
         opacityInput.setAttr("step", "0.01");
         opacityInput.style.width = "80px";
         opacityInput.value = String(range.opacity);
-        opacityInput.addEventListener("change", (e) => {
+        opacityInput.addEventListener("change", observe(async (e: Event) => {
           const target = e.target as HTMLInputElement;
           const newRanges = this.plugin.options.wordCount.heatmap.colorRanges.map((entry) => ({ ...entry }));
           newRanges[index].opacity = Number(target.value);
-          this.plugin.writeOptions((old) => ({
+          await this.plugin.writeOptions((old) => ({
             ...old,
             wordCount: {
               ...old.wordCount,
               heatmap: { ...old.wordCount.heatmap, colorRanges: newRanges }
             }
           }));
-        });
+        }));
       };
       if ("field" in container)
         container.indexed("settings-color-range", index, draw, [
@@ -785,7 +785,7 @@ export class CalendarSettingsTab extends SearchableTab {
             { min: 750, max: 1499, opacity: 0.92 },
             { min: 1500, max: Infinity, opacity: 1 }
           ];
-          this.plugin.writeOptions((old) => ({
+          await this.plugin.writeOptions((old) => ({
             ...old,
             wordCount: {
               ...old.wordCount,

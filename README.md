@@ -1,5 +1,9 @@
 # Work Assistant
 
+## What's New in v5.0.0
+
+Use native settings search in Obsidian 1.13 and later. Older versions retain the previous settings page. Calendar and widget changes use a serialized save queue. Existing preferences and statistics files remain compatible.
+
 ## Installation
 
 1. Download `obsidian-work-assistant-<version>.zip` from the [latest release](https://github.com/RandyAllenEEE/obsidian-work-assistant/releases/latest).
