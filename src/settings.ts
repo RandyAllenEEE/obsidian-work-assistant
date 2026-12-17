@@ -214,7 +214,7 @@ export class CalendarSettingsTab extends SearchableTab {
   private readonly access = new SettingsAccess(
     () => this.plugin.options,
     next => this.plugin.writeOptions(() => next),
-    true
+    { immutable: true, isClosed: () => this.plugin.settingsWriter.isClosed() }
   );
 
   constructor(app: App, plugin: CalendarPlugin) {
