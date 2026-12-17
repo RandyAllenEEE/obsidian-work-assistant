@@ -45,7 +45,7 @@ import {
 import type { ISettings } from "./settings";
 import CalendarView from "./view";
 import WordCountStats from "./wordCountStats";
-import { t } from "./i18n";
+import { t, getLanguage, setLanguageOverride } from "./i18n";
 import type { Language } from "./i18n";
 import { Timer, Mode } from "./pomo/timer";
 import { StatusBarPlayer } from "./ui/StatusBarPlayer";
@@ -188,11 +188,7 @@ export default class CalendarPlugin extends Plugin {
   private assistantLeafCoordinator: AssistantLeafCoordinator<WorkspaceLeaf> | null = null;
 
   private getObsidianLanguage(): Language {
-    const momentLang = window.moment.locale();
-    if (momentLang.startsWith('zh')) {
-      return 'zh-cn';
-    }
-    return 'en';
+    return getLanguage();
   }
 
   onunload(): void {
@@ -232,6 +228,7 @@ export default class CalendarPlugin extends Plugin {
     this.register(
       settings.subscribe((value) => {
         this.options = value;
+        setLanguageOverride(value.localeOverride);
       })
     );
     this.appliedOptions = deepClone(this.options);

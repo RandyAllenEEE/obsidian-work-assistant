@@ -1,3 +1,4 @@
+import * as obsidian from "obsidian";
 import en from './en';
 import zhCN from './zh-cn';
 
@@ -299,12 +300,31 @@ export function getTranslation(lang: Language): Translation {
   return translations[lang] || translations['en'];
 }
 
+function interfaceLanguage(): string {
+    try {
+        const api = obsidian as typeof obsidian & { getLanguage?: () => string };
+        const language = api.getLanguage?.();
+        if (language) return language;
+    } catch {
+        // Older Obsidian versions may not expose the language API.
+    }
+    try {
+        return globalThis.localStorage?.getItem("language") || "";
+    } catch {
+        return "";
+    }
+}
+
+let languageOverride: string | undefined;
+
+// Use only Work Assistant's explicit preference. Other plugins can change Moment's global locale.
+export function setLanguageOverride(locale?: string): void {
+  languageOverride = locale && locale !== "system-default" ? locale : undefined;
+}
+
 export function getLanguage(): Language {
-  const momentLang = window.moment.locale();
-  if (momentLang.startsWith('zh')) {
-    return 'zh-cn';
-  }
-  return 'en';
+  const locale = languageOverride || interfaceLanguage() || globalThis.window?.moment?.locale?.() || "en";
+  return /^zh(?:[-_]|$)/i.test(locale) ? "zh-cn" : "en";
 }
 
 export function t(key: keyof Translation, lang?: Language): string {

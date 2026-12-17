@@ -452,3 +452,21 @@ div.day:hover {
 .work-assistant-settings .assistant-work-group-body > .assistant-settings-group {
   margin-block: 6px;
 }
+
+.setting-group.work-native-settings + .setting-group.work-native-settings {
+  margin-block-start: var(--size-4-3);
+}
+
+.work-native-settings .setting-item-control > input[type="number"] {
+  width: 8em;
+}
+
+.work-native-settings .setting-item:has(.setting-item-control > textarea) {
+  display: block;
+}
+
+.work-native-settings .setting-item-control > textarea {
+  width: 100%;
+  margin-block-start: var(--size-4-2);
+  resize: vertical;
+}

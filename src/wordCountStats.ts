@@ -1,7 +1,7 @@
 import { MarkdownView, Notice, debounce, TFile, TFolder, Component } from 'obsidian';
 import type { Debouncer, App, TAbstractFile } from 'obsidian';
 import type { Moment } from "moment";
-import { t } from "./i18n";
+import { t, getLanguage } from "./i18n";
 import { WORKER_CODE } from "./workers/worker";
 import { StatsMdStore } from "./io/statsMdStore";
 import type { DailyStatsSettings } from "./io/statsMdStore";
@@ -506,11 +506,7 @@ export default class WordCountStats extends Component {
 	}
 
 	private getObsidianLanguage(): "zh-cn" | "en" {
-		const momentLang = window.moment.locale();
-		if (momentLang.startsWith('zh')) {
-			return 'zh-cn';
-		}
-		return 'en';
+		return getLanguage();
 	}
 
 	registerStatusBarUpdates(): void {
