@@ -242,7 +242,7 @@ export class CalendarSettingsTab extends SearchableTab {
     this.addCollapsibleSection(
       root,
       "settings-periodic-notes-section",
-      periodicNotes.enabled,
+      () => this.plugin.options.periodicNotes.enabled,
       (enabled) =>
         this.plugin.writeOptions((old) => ({
           ...old,
@@ -253,7 +253,7 @@ export class CalendarSettingsTab extends SearchableTab {
         this.addCollapsibleSection(
           container,
           "settings-calendar-linkage-title",
-          periodicNotes.calendarLinkage,
+          () => this.plugin.options.periodicNotes.calendarLinkage,
           (val) =>
             this.plugin.writeOptions((old) => ({
               ...old,
@@ -269,7 +269,7 @@ export class CalendarSettingsTab extends SearchableTab {
         this.addCollapsibleSection(
           container,
           "settings-periodic-note-configs",
-          true,
+          () => true,
           null, // No state persistence - use internal state for collapsing
           (configsContainer) => {
             // Daily Notes
@@ -341,7 +341,7 @@ export class CalendarSettingsTab extends SearchableTab {
     this.addCollapsibleSection(
       root,
       "settings-word-count-section-title",
-      wordCount.enabled,
+      () => this.plugin.options.wordCount.enabled,
       (enabled) =>
         this.plugin.writeOptions((old) => ({
           ...old,
@@ -372,7 +372,7 @@ export class CalendarSettingsTab extends SearchableTab {
         this.addCollapsibleSection(
           container,
           "settings-word-count-bg-title",
-          wordCount.heatmap.enabled,
+          () => this.plugin.options.wordCount.heatmap.enabled,
           (val) =>
             this.plugin.writeOptions((old) => ({
               ...old,
@@ -412,7 +412,7 @@ export class CalendarSettingsTab extends SearchableTab {
     this.addCollapsibleSection(
       root,
       "settings-assistant-panel-title",
-      assistant.enabled, // Master toggle
+      () => this.plugin.options.assistant.enabled, // Master toggle
       (enabled) => {
         return this.plugin.writeOptions((old) => ({
           ...old,
@@ -447,7 +447,7 @@ export class CalendarSettingsTab extends SearchableTab {
         this.addCollapsibleSection(
           container,
           "settings-show-flip-clock",
-          assistant.flipClock.enabled,
+          () => this.plugin.options.assistant.flipClock.enabled,
           (value) => {
             return this.plugin.writeOptions((old) => ({
               ...old,
@@ -470,7 +470,7 @@ export class CalendarSettingsTab extends SearchableTab {
         this.addCollapsibleSection(
           container,
           "settings-calendar-view-title",
-          assistant.calendar.enabled,
+          () => this.plugin.options.assistant.calendar.enabled,
           (value) => {
             return this.plugin.writeOptions((old) => ({
               ...old,
@@ -495,7 +495,7 @@ export class CalendarSettingsTab extends SearchableTab {
         this.addCollapsibleSection(
           container,
           "settings-tasks-title",
-          assistant.tasks.enabled,
+          () => this.plugin.options.assistant.tasks.enabled,
           (value) => {
             return this.plugin.writeOptions((old) => ({
               ...old,
@@ -518,7 +518,7 @@ export class CalendarSettingsTab extends SearchableTab {
         this.addCollapsibleSection(
           container,
           "settings-weather-title",
-          assistant.weather.enabled,
+          () => this.plugin.options.assistant.weather.enabled,
           (value) => {
             return this.plugin.writeOptions((old) => ({
               ...old,
@@ -556,7 +556,7 @@ export class CalendarSettingsTab extends SearchableTab {
                 const sc = new SecretComponent(this.app, tokenSetting.controlEl);
                 sc.setValue(this.plugin.options.assistant.weather.tokenSecretId || "");
                 sc.onChange(async (value: string) => {
-                  this.plugin.writeOptions((old) => ({
+                  await this.plugin.writeOptions((old) => ({
                     ...old,
                     assistant: { ...old.assistant, weather: { ...old.assistant.weather, tokenSecretId: value } }
                   }));
@@ -582,7 +582,7 @@ export class CalendarSettingsTab extends SearchableTab {
                 const sc = new SecretComponent(this.app, hostSetting.controlEl);
                 sc.setValue(this.plugin.options.assistant.weather.hostSecretId || "");
                 sc.onChange(async (value: string) => {
-                  this.plugin.writeOptions((old) => ({
+                  await this.plugin.writeOptions((old) => ({
                     ...old,
                     assistant: { ...old.assistant, weather: { ...old.assistant.weather, hostSecretId: value } }
                   }));
@@ -1122,7 +1122,7 @@ Inbox/              # Folder prefix match (includes subfolders)
         const sc = new SecretComponent(this.app, passwordSetting.controlEl);
         sc.setValue(calendar.passwordSecretId || "");
         sc.onChange(async (value: string) => {
-          this.updateTaskCalendar({ passwordSecretId: value });
+          await this.updateTaskCalendar({ passwordSecretId: value });
         });
       } else {
         passwordSetting.controlEl.createDiv({
@@ -1158,8 +1158,8 @@ Inbox/              # Folder prefix match (includes subfolders)
     );
   }
 
-  private updateTaskCalendar(patch: Partial<TaskCalendarSettings>): void {
-    this.plugin.writeOptions((old) => ({
+  private updateTaskCalendar(patch: Partial<TaskCalendarSettings>): Promise<void> {
+    return this.plugin.writeOptions((old) => ({
       ...old,
       assistant: {
         ...old.assistant,
@@ -1179,7 +1179,7 @@ Inbox/              # Folder prefix match (includes subfolders)
     this.addCollapsibleSection(
       root,
       title,
-      enabled,
+      () => this.plugin.options.media.enabled,
       (val) => {
         return this.plugin.writeOptions((old) => ({
           ...old,
@@ -1206,7 +1206,7 @@ Inbox/              # Folder prefix match (includes subfolders)
     this.addCollapsibleSection(
       root,
       title,
-      pomo.enabled,
+      () => this.plugin.options.pomodoro.enabled,
       (enabled) =>
         this.plugin.writeOptions((old) => ({
           ...old,
@@ -1217,7 +1217,7 @@ Inbox/              # Folder prefix match (includes subfolders)
         this.addCollapsibleSection(
           container,
           "settings-pomo-time-settings",
-          true,
+          () => true,
           null, // No state change
           (timeContentEl) => {
             rows(timeContentEl).field(
@@ -1310,7 +1310,7 @@ Inbox/              # Folder prefix match (includes subfolders)
         this.addCollapsibleSection(
           container,
           "settings-notification-settings",
-          true,
+          () => true,
           null, // No state change
           (notificationContentEl) => {
             rows(notificationContentEl).field(
@@ -1360,7 +1360,7 @@ Inbox/              # Folder prefix match (includes subfolders)
     this.addCollapsibleSection(
       container,
       label,
-      config.enabled,
+      () => this.plugin.options.periodicNotes[granularity].enabled,
       (enabled) => {
         return this.plugin.writeOptions((old) => ({
           ...old,
@@ -1452,12 +1452,13 @@ Inbox/              # Folder prefix match (includes subfolders)
     parent: SettingsTree | Target,
     key: Parameters<typeof t>[0],
 
-    enabled: boolean,
-    onToggle: ((enabled: boolean) => void) | null,
+    readEnabled: () => boolean,
+    onToggle: ((enabled: boolean) => Promise<void>) | null,
     contentBuilder: ((container: Target) => void) | null,
     defaultOpen = false,
     showToggle = true
   ): void {
+    const enabled = readEnabled();
     if ("page" in parent || "field" in parent) {
       const group = "page" in parent ? parent.group(parent.page(key), key) : parent.section(key, !onToggle);
       if (onToggle) {
@@ -1479,7 +1480,7 @@ Inbox/              # Folder prefix match (includes subfolders)
           key,
           undefined,
           { type: "toggle" },
-          () => enabled,
+          readEnabled,
           async (value) => {
             await onToggle(value);
             this.refreshSettings();

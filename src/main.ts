@@ -1,3 +1,4 @@
+import { settingsWriter, watchExit, reportApplyError } from "./utils/settings/lifecycle";
 import type { Moment, WeekSpec } from "moment";
 import { Plugin, addIcon, debounce, TFile, Platform } from "obsidian";
 import type { App, ViewState, WorkspaceLeaf } from "obsidian";
@@ -157,6 +158,10 @@ function settingsEqual(left: unknown, right: unknown): boolean {
 }
 
 export default class CalendarPlugin extends Plugin {
+  readonly settingsWriter = settingsWriter(this, () => this.options, async snapshot => {
+    await this.saveData(snapshot);
+    if (settingsEqual(snapshot, this.options)) this.scheduleApplication(snapshot);
+  }, deepClone);
   public options: ISettings;
   public settings: Writable<ISettings>;
   private view: CalendarView | null = null;
@@ -181,10 +186,9 @@ export default class CalendarPlugin extends Plugin {
   private assistantCommandsRegistered = false;
   private periodicNoteCreations = new Map<string, Promise<TFile | null>>();
   private appliedOptions: ISettings;
-  private settingsRevision = 0;
-  private persistedSettingsRevision = 0;
-  private settingsDrainPromise: Promise<void> | null = null;
-  private applyingSettings = false;
+  private applyingSettings?: Promise<void>;
+  private pendingApplication?: ISettings;
+  private stopped = false;
   private assistantLeafCoordinator: AssistantLeafCoordinator<WorkspaceLeaf> | null = null;
 
   private getObsidianLanguage(): Language {
@@ -192,6 +196,9 @@ export default class CalendarPlugin extends Plugin {
   }
 
   onunload(): void {
+    this.stopped = true;
+    this.pendingApplication = undefined;
+    void this.settingsWriter.stop().catch(reportApplyError);
     this.getAssistantLeafCoordinator().removeAfterLayoutReady();
 
     if (this.timer) {
@@ -216,6 +223,7 @@ export default class CalendarPlugin extends Plugin {
   }
 
   async onload(): Promise<void> {
+    watchExit(this, this.settingsWriter);
     this.cacheManager = new CacheManager(this);
     await this.cacheManager.load();
 
@@ -508,6 +516,7 @@ export default class CalendarPlugin extends Plugin {
   async writeOptions(
     changeOpts: (settings: ISettings) => Partial<ISettings>
   ): Promise<void> {
+    if (this.stopped) return;
     let nextOptions: ISettings;
     settings.update((old) => {
       const updates = changeOpts(old);
@@ -515,46 +524,30 @@ export default class CalendarPlugin extends Plugin {
       return nextOptions;
     });
     this.options = nextOptions!;
-    const requestedRevision = ++this.settingsRevision;
+    await this.settingsWriter.request();
+  }
+
+  // Applying options may enqueue another write. Disk completion never waits for this loop.
+  private scheduleApplication(snapshot: ISettings): void {
+    if (this.stopped) return;
+    this.pendingApplication = snapshot;
     if (this.applyingSettings) return;
-    await this.requestSettingsDrain();
-    if (this.persistedSettingsRevision < requestedRevision) {
-      throw new Error("Settings update was not persisted");
-    }
-  }
-
-  private async requestSettingsDrain(): Promise<void> {
-    // A setting can be changed while the completed drain promise is waiting
-    // for its finalizer. Keep asking until the revision observed by this
-    // caller is actually persisted instead of losing that last update.
-    while (this.persistedSettingsRevision < this.settingsRevision) {
-      if (!this.settingsDrainPromise) {
-        const active = this.drainSettingsUpdates().finally(() => {
-          if (this.settingsDrainPromise === active) this.settingsDrainPromise = null;
-        });
-        this.settingsDrainPromise = active;
+    const run = async () => {
+      while (this.pendingApplication && !this.stopped) {
+        const current = this.pendingApplication;
+        this.pendingApplication = undefined;
+        try {
+          await this.applySettingsChanges(this.appliedOptions, current);
+          this.appliedOptions = current;
+        } catch (error) {
+          reportApplyError(error);
+        }
       }
-      await this.settingsDrainPromise;
-    }
-  }
-
-  private async drainSettingsUpdates(): Promise<void> {
-    while (this.persistedSettingsRevision < this.settingsRevision) {
-      const writeRevision = this.settingsRevision;
-      const snapshot = deepClone(this.options);
-      await this.saveData(snapshot);
-      this.persistedSettingsRevision = writeRevision;
-
-      // A newer snapshot supersedes configuration work for this revision.
-      if (writeRevision !== this.settingsRevision) continue;
-      this.applyingSettings = true;
-      try {
-        await this.applySettingsChanges(this.appliedOptions, snapshot);
-      } finally {
-        this.applyingSettings = false;
-      }
-      this.appliedOptions = snapshot;
-    }
+    };
+    this.applyingSettings = Promise.resolve().then(run).finally(() => {
+      this.applyingSettings = undefined;
+      if (this.pendingApplication) this.scheduleApplication(this.pendingApplication);
+    });
   }
 
   private async applySettingsChanges(previous: ISettings, next: ISettings): Promise<void> {
@@ -569,6 +562,7 @@ export default class CalendarPlugin extends Plugin {
     }
     if (!settingsEqual(previous.assistant.tasks, next.assistant.tasks)) {
       await this.configureTaskSync();
+      if (this.stopped || this.pendingApplication) return;
     }
 
     const periodicChanged = !settingsEqual(previous.periodicNotes, next.periodicNotes)
