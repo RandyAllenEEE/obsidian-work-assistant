@@ -670,9 +670,9 @@ export class CalendarSettingsTab extends SearchableTab {
     fieldsFor(container, this.access).field({
       name: "settings-word-count-stats-md-path",
       desc: "settings-word-count-stats-md-path-desc",
-      control: { type: "text", placeholder: "stats.md" },
+      control: { type: "file", placeholder: "stats.md", filter: file => file.extension.toLowerCase() === "md" },
       path: "wordCount.statsMdPath",
-      toStorage: value => value.trim()
+      toStorage: (value: string) => value.trim() ? normalizePath(value.trim()) : ""
     });
   }
 
