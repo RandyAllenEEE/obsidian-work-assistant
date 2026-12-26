@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { reportApplyError } from "src/utils/settings/lifecycle";
+  import { actionButton, taskToggle } from "src/ui/nativeControls";
   import type { CommonTask } from "src/services/caldav/sync/types";
   import type { TaskSyncManager } from "../services/caldav/TaskSyncManager";
   import { t } from "../i18n";
@@ -26,6 +28,8 @@
     toggling = { ...toggling, [task.uid]: true };
     try {
       await taskSyncManager.completeTask(task);
+    } catch (error) {
+      reportApplyError(error);
     } finally {
       const next = { ...toggling };
       delete next[task.uid];
@@ -100,12 +104,13 @@
             <ul>
               {#each group.tasks as task (task.uid)}
                 <li>
-                  <label class:toggling={toggling[task.uid]}>
-                    <input
-                      type="checkbox"
-                      disabled={toggling[task.uid]}
-                      on:change={() => completeTask(task)}
-                    />
+                  <div class="task-row" class:toggling={toggling[task.uid]}>
+                    <span class="task-toggle" use:taskToggle={{
+                      label: task.title, pending: toggling[task.uid], complete: () => completeTask(task)
+                    }}></span>
+                    <span class="task-action" use:actionButton={{
+                      click: () => completeTask(task), disabled: toggling[task.uid]
+                    }}>
                     <span class="task-content">
                       <span class="task-title {getTitleClass(task, todayDate)}">{task.title}</span>
                       <span class="task-meta">
@@ -114,7 +119,8 @@
                         {/if}
                       </span>
                     </span>
-                  </label>
+                    </span>
+                  </div>
                 </li>
               {/each}
             </ul>
@@ -183,7 +189,7 @@
     margin-top: 2px;
   }
 
-  label {
+  .task-row {
     align-items: flex-start;
     border-radius: 4px;
     display: flex;
@@ -191,18 +197,20 @@
     padding: 4px 2px;
   }
 
-  label:hover {
+  .task-row:hover {
     background: var(--background-modifier-hover);
   }
 
-  label.toggling {
+  .task-row.toggling {
     opacity: 0.6;
   }
 
-  input {
+  .task-toggle {
     flex: 0 0 auto;
     margin-top: 2px;
   }
+
+  .task-action { min-width: 0; flex: 1; }
 
   .task-content {
     display: flex;

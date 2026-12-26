@@ -18,7 +18,8 @@ import {
 import { showFileMenu } from "./periodic/modal";
 import type { SystemMediaMonitor } from "./smtc/SystemMediaMonitor";
 
-import { ConfirmationModal } from "./ui/modal";
+import { confirmationDialog } from "./ui/modal";
+import type { ColorRange } from "./colorRanges";
 import { AssistantLeafCoordinator } from "./ui/assistantLeafCoordinator";
 import { enabledPeriods } from "./periodic/enabled-periods";
 import type { Granularity, PeriodicNotesConfig } from "./periodic/types";
@@ -530,6 +531,25 @@ export default class CalendarPlugin extends Plugin {
     await this.settingsWriter.request();
   }
 
+  async saveColorRanges(previous: ColorRange[], ranges: ColorRange[]): Promise<void> {
+    if (this.stopped || !settingsEqual(previous, this.options.wordCount.heatmap.colorRanges)) {
+      throw new Error("Stale heatmap settings");
+    }
+    const replace = (old: ISettings, colorRanges: ColorRange[]) => ({
+      ...old,
+      wordCount: { ...old.wordCount, heatmap: { ...old.wordCount.heatmap, colorRanges } }
+    });
+    try {
+      await this.writeOptions(old => replace(old, ranges));
+    } catch (error) {
+      if (settingsEqual(ranges, this.options.wordCount.heatmap.colorRanges)) {
+        this.options = replace(this.options, previous);
+        settings.set(this.options);
+      }
+      throw error;
+    }
+  }
+
   // Applying options may enqueue another write. Disk completion never waits for this loop.
   private scheduleApplication(snapshot: ISettings): void {
     if (this.stopped) return;
@@ -681,7 +701,7 @@ export default class CalendarPlugin extends Plugin {
     if (this.options.assistant.calendar.shouldConfirmBeforeCreate) {
       const confirmed = await new Promise<boolean>((resolve) => {
         let accepted = false;
-        const modal = new ConfirmationModal(this.app, {
+        const modal = confirmationDialog(this.app, {
           title: t("modal-create-note-title"),
           text: t("modal-create-note-text", undefined).replace("{filename}", filename),
           cta: t("modal-create-note-cta"),

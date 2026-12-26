@@ -1,4 +1,3 @@
-import { PluginSettingTab } from "obsidian";
 import type { App, Plugin } from "obsidian";
 import { SearchableTab, SettingsTree } from "../searchable-settings";
 import { t, setLanguageOverride } from "../i18n";
@@ -56,12 +55,6 @@ test("indexes translated labels before rendering and routes edits through the ow
     }
   }
   const tab = new Tab({} as App, {} as Plugin);
-  expect(tab.getSettingDefinitions()).toEqual([]);
-  Object.assign(PluginSettingTab.prototype, {
-    getSettingDefinitions: () => [],
-    update: () => undefined,
-    refreshDomState: () => undefined
-  });
   const spec = JSON.stringify(tab.getSettingDefinitions());
   expect(spec).toContain("名称");
   expect(spec).toContain('["Name","alias"]');
@@ -86,7 +79,7 @@ test("fluent row builders never become Obsidian teardown callbacks", () => {
   fields.custom("selector", undefined, (row) => row);
   const group = tree.items[0];
   if (!("type" in group) || group.type !== "group") throw Error("missing group");
-  const item = group.items[0];
-  if (!("render" in item)) throw Error("missing renderer");
-  expect(item.render({} as Parameters<typeof item.render>[0])).toBeUndefined();
+  const item = group.items?.[0];
+  if (!item || !("render" in item) || !item.render) throw Error("missing renderer");
+  expect(item.render({} as never, {} as never)).toBeUndefined();
 });

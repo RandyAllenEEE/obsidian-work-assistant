@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { actionButton } from "src/ui/nativeControls";
   import type { Moment } from "moment";
 
   import Arrow from "./Arrow.svelte";
@@ -28,26 +29,8 @@
 
 <div class="nav" class:is-mobile={isMobile}>
   <h3 class="title">
-    <span
-      class="month"
-      on:click={(e) => onClickMonth && onClickMonth(e, displayedMonth)}
-      on:keydown={(e) =>
-        e.key === "Enter" && onClickMonth && onClickMonth(e, displayedMonth)}
-      role="button"
-      tabindex="0"
-    >
-      {displayedMonth.format("MMM")}
-    </span>
-    <span
-      class="year"
-      on:click={(e) => onClickYear && onClickYear(e, displayedMonth)}
-      on:keydown={(e) =>
-        e.key === "Enter" && onClickYear && onClickYear(e, displayedMonth)}
-      role="button"
-      tabindex="0"
-    >
-      {displayedMonth.format("YYYY")}
-    </span>
+    <span class="month" use:actionButton={{ click: e => onClickMonth?.(e, displayedMonth) }}><span>{displayedMonth.format("MMM")}</span></span>
+    <span class="year" use:actionButton={{ click: e => onClickYear?.(e, displayedMonth) }}><span>{displayedMonth.format("YYYY")}</span></span>
   </h3>
   <div class="right-nav">
     <Arrow
@@ -55,15 +38,7 @@
       onClick={decrementDisplayedMonth}
       tooltip="Previous Month"
     />
-    <div
-      class="reset-button"
-      on:click={resetDisplayedMonth}
-      on:keydown={(e) => e.key === "Enter" && resetDisplayedMonth()}
-      role="button"
-      tabindex="0"
-    >
-      {todayDisplayStr}
-    </div>
+    <div class="reset-button" use:actionButton={{ click: resetDisplayedMonth }}><span>{todayDisplayStr}</span></div>
     <Arrow
       direction="right"
       onClick={incrementDisplayedMonth}

@@ -1,21 +1,20 @@
-import { observe, reportApplyError } from "./utils/settings/lifecycle";
+import { observe } from "./utils/settings/lifecycle";
 import { fieldsFor } from "./utils/settings/fields";
 import { SettingsAccess } from "./utils/settings/access";
-import { createSettingsList } from "./settings-list";
-import * as obsidian from "obsidian";
-import { Setting, Platform, Notice } from "obsidian";
+import { normalizePath, Platform, Notice } from "obsidian";
 import { SearchableTab, SettingsTree } from "./searchable-settings";
-import { rows, type Target } from "./setting-rows";
+import type { Fields } from "./searchable-settings";
 import type { App } from "obsidian";
 import type { IWeekStartOption } from "./calendar-ui/localization";
 import { DEFAULT_WORDS_PER_DOT, DEFAULT_REFRESH_INTERVAL } from "src/constants";
 import { t, getLanguage } from "./i18n";
 import type { Language } from "./i18n";
 import type { PeriodicConfig } from "src/periodic/types";
-import { FileSuggest } from "src/periodic/ui/file-suggest";
+import { RangeModal } from "./ui/RangeModal";
+import { defaultRanges } from "./colorRanges";
 
 import type CalendarPlugin from "./main";
-import { DEFAULT_PERIODIC_CONFIG, DEFAULT_PERIODIC_TEMPLATE_PATH } from "./periodic/constants";
+import { DEFAULT_FORMAT, DEFAULT_PERIODIC_CONFIG, DEFAULT_PERIODIC_TEMPLATE_PATH } from "./periodic/constants";
 
 export interface TaskCalendarSettings {
   obsidianTag: string;
@@ -179,13 +178,7 @@ export const defaultSettings: ISettings = {
     heatmap: {
       enabled: true,
       refreshInterval: DEFAULT_REFRESH_INTERVAL,
-      colorRanges: [
-        { min: 0, max: 149, opacity: 0.44 },
-        { min: 150, max: 399, opacity: 0.6 },
-        { min: 400, max: 749, opacity: 0.76 },
-        { min: 750, max: 1499, opacity: 0.92 },
-        { min: 1500, max: Infinity, opacity: 1 }
-      ]
+      colorRanges: defaultRanges()
     }
   },
 
@@ -230,16 +223,11 @@ export class CalendarSettingsTab extends SearchableTab {
     this.buildSections(tree);
     return tree;
   }
-  display(): void {
-    this.containerEl.empty();
-    this.containerEl.addClass("work-assistant-settings");
-    this.buildSections(this.containerEl);
-  }
-  private buildSections(root: SettingsTree | HTMLElement): void {
+  private buildSections(root: SettingsTree): void {
     const lang = getLanguage();
     const { periodicNotes } = this.plugin.options;
     this.addLocaleOverrideSetting(
-      "page" in root ? root.group(root.items, "general") : createSettingsList(root),
+      root.group(root.items, "general"),
       lang
     );
 
@@ -247,7 +235,7 @@ export class CalendarSettingsTab extends SearchableTab {
     this.addAssistantSettings(root, lang);
 
     // 2. Periodic Notes
-    this.addCollapsibleSection(
+    this.addSection(
       root,
       "settings-periodic-notes-section",
       () => this.plugin.options.periodicNotes.enabled,
@@ -258,7 +246,7 @@ export class CalendarSettingsTab extends SearchableTab {
         })),
       (container) => {
         // Calendar Linkage
-        this.addCollapsibleSection(
+        this.addSection(
           container,
           "settings-calendar-linkage-title",
           () => this.plugin.options.periodicNotes.calendarLinkage,
@@ -269,12 +257,11 @@ export class CalendarSettingsTab extends SearchableTab {
             })),
           (_contentEl) => {
             // No additional settings for calendar linkage
-          },
-          false // Default closed
+          }
         );
 
         // Periodic Note Configurations
-        this.addCollapsibleSection(
+        this.addSection(
           container,
           "settings-periodic-note-configs",
           () => true,
@@ -324,13 +311,11 @@ export class CalendarSettingsTab extends SearchableTab {
               periodicNotes.year,
               lang
             );
-          },
-          false, // Default closed
-          true // Show toggle for collapsing/expanding
+          }
         );
 
         // Timeline Complication
-        fieldsFor(rows(container), this.access).field({
+        fieldsFor(container, this.access).field({
           name: "settings-timeline-title",
           desc: "settings-timeline-desc",
           control: { type: "toggle" },
@@ -340,7 +325,7 @@ export class CalendarSettingsTab extends SearchableTab {
     );
 
     // 3. Word Count
-    this.addCollapsibleSection(
+    this.addSection(
       root,
       "settings-word-count-section-title",
       () => this.plugin.options.wordCount.enabled,
@@ -351,7 +336,7 @@ export class CalendarSettingsTab extends SearchableTab {
         })),
       (container) => {
         // 3.1 Status Bar
-        fieldsFor(rows(container), this.access).field({
+        fieldsFor(container, this.access).field({
           name: "settings-word-count-status-bar-title",
           desc: "settings-word-count-status-bar-desc",
           control: { type: "toggle" },
@@ -365,7 +350,7 @@ export class CalendarSettingsTab extends SearchableTab {
         this.addWordCountIgnoredFilesSetting(container, lang);
 
         // 3.2 Heatmap
-        this.addCollapsibleSection(
+        this.addSection(
           container,
           "settings-word-count-bg-title",
           () => this.plugin.options.wordCount.heatmap.enabled,
@@ -380,8 +365,7 @@ export class CalendarSettingsTab extends SearchableTab {
           (contentEl) => {
             this.addWordCountColorRangeSettings(contentEl, lang);
             this.addHeatmapRefreshIntervalSetting(contentEl, lang);
-          },
-          false // Default closed
+          }
         );
       }
     );
@@ -390,9 +374,9 @@ export class CalendarSettingsTab extends SearchableTab {
     this.addPomodoroSettings(root, lang);
   }
 
-  private addAssistantSettings(root: SettingsTree | HTMLElement, lang: Language): void {
+  private addAssistantSettings(root: SettingsTree, lang: Language): void {
 
-    this.addCollapsibleSection(
+    this.addSection(
       root,
       "settings-assistant-panel-title",
       () => this.plugin.options.assistant.enabled, // Master toggle
@@ -406,7 +390,7 @@ export class CalendarSettingsTab extends SearchableTab {
         // Add individual settings under Assistant Panel
 
         // Widget Order
-        rows(container).field(
+        container.field(
           "settings-widget-order",
           "settings-widget-order-desc",
           { type: "textarea", rows: 3 },
@@ -427,7 +411,7 @@ export class CalendarSettingsTab extends SearchableTab {
         );
 
         // Flip Clock
-        this.addCollapsibleSection(
+        this.addSection(
           container,
           "settings-show-flip-clock",
           () => this.plugin.options.assistant.flipClock.enabled,
@@ -445,12 +429,11 @@ export class CalendarSettingsTab extends SearchableTab {
           },
           (_contentEl) => {
             // No additional settings for Flip Clock currently, but placeholder for future expansion
-          },
-          false // Default closed
+          }
         );
 
         // Calendar View
-        this.addCollapsibleSection(
+        this.addSection(
           container,
           "settings-calendar-view-title",
           () => this.plugin.options.assistant.calendar.enabled,
@@ -470,12 +453,11 @@ export class CalendarSettingsTab extends SearchableTab {
             this.addDotThresholdSetting(contentEl, lang);
             this.addWeekStartSetting(contentEl, lang);
             this.addConfirmCreateSetting(contentEl, lang);
-          },
-          false // 默认收起
+          }
         );
 
         // Tasks
-        this.addCollapsibleSection(
+        this.addSection(
           container,
           "settings-tasks-title",
           () => this.plugin.options.assistant.tasks.enabled,
@@ -493,12 +475,11 @@ export class CalendarSettingsTab extends SearchableTab {
           },
           (contentEl) => {
             this.addTaskSyncSettings(contentEl, lang);
-          },
-          false
+          }
         );
 
         // Weather
-        this.addCollapsibleSection(
+        this.addSection(
           container,
           "settings-weather-title",
           () => this.plugin.options.assistant.weather.enabled,
@@ -516,67 +497,31 @@ export class CalendarSettingsTab extends SearchableTab {
           },
           (contentEl) => {
             // City
-            fieldsFor(rows(contentEl), this.access).field({
+            fieldsFor(contentEl, this.access).field({
               name: "settings-weather-city",
               desc: "settings-weather-city-desc",
               control: { type: "text", placeholder: "Beijing, Shanghai" },
               path: "assistant.weather.city"
             });
 
-            // Token Secret
-            rows(contentEl).custom("settings-weather-token", "settings-weather-token-desc", (tokenSetting) => {
-              const SecretComponent = (obsidian as any).SecretComponent;
-              if (SecretComponent && this.app.secretStorage) {
-                const sc = new SecretComponent(this.app, tokenSetting.controlEl);
-                sc.setValue(this.plugin.options.assistant.weather.tokenSecretId || "");
-                sc.onChange(observe(async (value: string) => {
-                  await this.plugin.writeOptions((old) => ({
-                    ...old,
-                    assistant: { ...old.assistant, weather: { ...old.assistant.weather, tokenSecretId: value } }
-                  }));
-                }));
-              } else {
-                tokenSetting.addText((text) => {
-                  text.inputEl.type = "password";
-                  text.setValue(this.plugin.options.assistant.weather.tokenSecretId || "");
-                  text.onChange(observe(async (value) => {
-                    return this.plugin.writeOptions((old) => ({
-                      ...old,
-                      assistant: { ...old.assistant, weather: { ...old.assistant.weather, tokenSecretId: value } }
-                    }));
-                  }));
-                });
-              }
+            fieldsFor(contentEl, this.access).field({
+              name: "settings-weather-token",
+              desc: "settings-weather-token-desc",
+              control: { type: "secret" },
+              path: "assistant.weather.tokenSecretId",
+              fromStorage: value => value ?? ""
             });
 
-            // Host Secret
-            rows(contentEl).custom("settings-weather-host", "settings-weather-host-desc", (hostSetting) => {
-              const SecretComponent = (obsidian as any).SecretComponent;
-              if (SecretComponent && this.app.secretStorage) {
-                const sc = new SecretComponent(this.app, hostSetting.controlEl);
-                sc.setValue(this.plugin.options.assistant.weather.hostSecretId || "");
-                sc.onChange(observe(async (value: string) => {
-                  await this.plugin.writeOptions((old) => ({
-                    ...old,
-                    assistant: { ...old.assistant, weather: { ...old.assistant.weather, hostSecretId: value } }
-                  }));
-                }));
-              } else {
-                hostSetting.addText((text) => {
-                  text.setPlaceholder("e.g. abc-123.qweatherapi.com");
-                  text.setValue(this.plugin.options.assistant.weather.hostSecretId || "");
-                  text.onChange(observe(async (value) => {
-                    return this.plugin.writeOptions((old) => ({
-                      ...old,
-                      assistant: { ...old.assistant, weather: { ...old.assistant.weather, hostSecretId: value } }
-                    }));
-                  }));
-                });
-              }
+            fieldsFor(contentEl, this.access).field({
+              name: "settings-weather-host",
+              desc: "settings-weather-host-desc",
+              control: { type: "secret" },
+              path: "assistant.weather.hostSecretId",
+              fromStorage: value => value ?? ""
             });
 
             // Refresh Interval
-            fieldsFor(rows(contentEl), this.access).field({
+            fieldsFor(contentEl, this.access).field({
               name: "settings-weather-interval",
               desc: "settings-weather-interval-desc",
               control: { type: "number", min: 1 },
@@ -584,7 +529,7 @@ export class CalendarSettingsTab extends SearchableTab {
             });
 
             // Daily Refresh Interval
-            fieldsFor(rows(contentEl), this.access).field({
+            fieldsFor(contentEl, this.access).field({
               name: "settings-weather-daily-interval",
               desc: "settings-weather-daily-interval-desc",
               control: { type: "number", min: 1 },
@@ -592,21 +537,20 @@ export class CalendarSettingsTab extends SearchableTab {
             });
 
             // Warnings
-            fieldsFor(rows(contentEl), this.access).field({
+            fieldsFor(contentEl, this.access).field({
               name: "settings-weather-warnings-enable",
               desc: "settings-weather-warnings-desc",
               control: { type: "toggle" },
               path: "assistant.weather.warnings"
             });
-          },
-          false // 默认收起
+          }
         );
       }
     );
   }
 
-  addDotThresholdSetting(container: Target, _lang: Language): void {
-    fieldsFor(rows(container), this.access).field({
+  addDotThresholdSetting(container: Fields, _lang: Language): void {
+    fieldsFor(container, this.access).field({
       name: "settings-words-per-dot",
       desc: "settings-words-per-dot-desc",
       control: { type: "number", placeholder: String(DEFAULT_WORDS_PER_DOT), min: 1 },
@@ -614,7 +558,7 @@ export class CalendarSettingsTab extends SearchableTab {
     });
   }
 
-  addWeekStartSetting(container: Target, lang: Language): void {
+  addWeekStartSetting(container: Fields, lang: Language): void {
     const { moment } = window;
     const localizedWeekdays = moment.weekdays();
     const weekdays = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
@@ -627,7 +571,7 @@ export class CalendarSettingsTab extends SearchableTab {
     localizedWeekdays.forEach((day, i) => {
       options[weekdays[i]] = day;
     });
-    fieldsFor(rows(container), this.access).field({
+    fieldsFor(container, this.access).field({
       name: "settings-start-week",
       desc: "settings-start-week-desc",
       control: { type: "dropdown", options },
@@ -635,7 +579,7 @@ export class CalendarSettingsTab extends SearchableTab {
     });
   }
 
-  addLocaleOverrideSetting(container: Target, lang: Language): void {
+  addLocaleOverrideSetting(container: Fields, lang: Language): void {
     const sysLocale = navigator.language?.toLowerCase();
 
     const options: Record<string, string> = {
@@ -644,7 +588,7 @@ export class CalendarSettingsTab extends SearchableTab {
     window.moment.locales().forEach((locale) => {
       options[locale] = locale;
     });
-    rows(container).field(
+    container.field(
       "settings-override-locale",
       "settings-override-locale-desc",
       { type: "dropdown", options },
@@ -662,8 +606,8 @@ export class CalendarSettingsTab extends SearchableTab {
     );
   }
 
-  addConfirmCreateSetting(container: Target, _lang: Language): void {
-    fieldsFor(rows(container), this.access).field({
+  addConfirmCreateSetting(container: Fields, _lang: Language): void {
+    fieldsFor(container, this.access).field({
       name: "settings-confirm-create",
       desc: "settings-confirm-create-desc",
       control: { type: "toggle" },
@@ -671,135 +615,42 @@ export class CalendarSettingsTab extends SearchableTab {
     });
   }
 
-  addWordCountColorRangeSettings(container: Target, lang: Language): void {
+  addWordCountColorRangeSettings(container: Fields, lang: Language): void {
     const { colorRanges } = this.plugin.options.wordCount.heatmap;
 
-    colorRanges.forEach((_range, index) => {
-      const draw = (setting: Setting) => {
-        const range = this.plugin.options.wordCount.heatmap.colorRanges[index];
-        setting.setName(`${t("settings-color-range", lang)} ${index + 1}`).setDesc(
-          t("settings-color-range-desc", lang)
-            .replace("{min}", range.min.toString())
-            .replace("{max}", range.max === Infinity ? t("word-count-range-infinity", lang) : range.max.toString())
-            .replace("{opacity}", range.opacity.toString())
-        );
-
-        const inputsContainer = setting.controlEl.createDiv();
-        inputsContainer.style.display = "flex";
-        inputsContainer.style.gap = "10px";
-        inputsContainer.style.marginBottom = "10px";
-        inputsContainer.style.marginTop = "5px";
-
-        const minInput = inputsContainer.createEl("input", {
-          type: "number",
-          placeholder: t("placeholder-min-value", lang)
-        });
-        minInput.style.width = "80px";
-        minInput.value = String(range.min);
-
-        if (index === 0) {
-          minInput.disabled = true;
-          minInput.value = "0";
+    container.parent.push({
+      type: "list",
+      heading: t("settings-color-range", lang),
+      items: colorRanges.map((range, index) => ({
+        name: t("settings-color-range", lang) + " " + (index + 1),
+        desc: t("settings-color-range-desc", lang)
+          .replace("{min}", String(range.min))
+          .replace("{max}", range.max === Infinity ? t("word-count-range-infinity", lang) : String(range.max))
+          .replace("{opacity}", String(range.opacity)),
+        aliases: ["opacity", "heatmap", "Color Range", "不透明度", "颜色范围"],
+        action: () => {
+          const current = this.plugin.options.wordCount.heatmap.colorRanges;
+          new RangeModal(this.app, current, index, async draft => {
+            await this.plugin.saveColorRanges(current, draft);
+            this.refreshSettings();
+          }).open();
         }
-
-        minInput.addEventListener("change", observe(async (e: Event) => {
-          const target = e.target as HTMLInputElement;
-          // Deep copy ranges
-          const newRanges = this.plugin.options.wordCount.heatmap.colorRanges.map((entry) => ({ ...entry }));
-          newRanges[index].min = Number(target.value);
-          await this.plugin.writeOptions((old) => ({
-            ...old,
-            wordCount: {
-              ...old.wordCount,
-              heatmap: { ...old.wordCount.heatmap, colorRanges: newRanges }
-            }
-          }));
-        }));
-
-        const maxInput = inputsContainer.createEl("input", {
-          type: range.max === Infinity ? "text" : "number",
-          placeholder: t("placeholder-max-value", lang)
-        });
-        maxInput.style.width = "80px";
-
-        if (index === colorRanges.length - 1) {
-          maxInput.type = "text";
-          maxInput.value = t("word-count-range-infinity", lang);
-          maxInput.disabled = true;
-        } else {
-          maxInput.value = range.max === Infinity ? "" : String(range.max);
-        }
-
-        maxInput.addEventListener("change", observe(async (e: Event) => {
-          const target = e.target as HTMLInputElement;
-          const newRanges = this.plugin.options.wordCount.heatmap.colorRanges.map((entry) => ({ ...entry }));
-          newRanges[index].max = target.value === "" ? Infinity : Number(target.value);
-          await this.plugin.writeOptions((old) => ({
-            ...old,
-            wordCount: {
-              ...old.wordCount,
-              heatmap: { ...old.wordCount.heatmap, colorRanges: newRanges }
-            }
-          }));
-        }));
-
-        const opacityInput = inputsContainer.createEl("input", {
-          type: "number",
-          placeholder: t("placeholder-opacity", lang)
-        });
-        opacityInput.setAttr("step", "0.01");
-        opacityInput.style.width = "80px";
-        opacityInput.value = String(range.opacity);
-        opacityInput.addEventListener("change", observe(async (e: Event) => {
-          const target = e.target as HTMLInputElement;
-          const newRanges = this.plugin.options.wordCount.heatmap.colorRanges.map((entry) => ({ ...entry }));
-          newRanges[index].opacity = Number(target.value);
-          await this.plugin.writeOptions((old) => ({
-            ...old,
-            wordCount: {
-              ...old.wordCount,
-              heatmap: { ...old.wordCount.heatmap, colorRanges: newRanges }
-            }
-          }));
-        }));
-      };
-      if ("field" in container)
-        container.indexed("settings-color-range", index, draw, [
-          t("placeholder-min-value", lang),
-          t("placeholder-max-value", lang),
-          t("placeholder-opacity", lang),
-          "opacity"
-        ]);
-      else draw(new Setting(container));
+      }))
     });
-
-    // Reset button
-    rows(container).custom("settings-reset-ranges", "settings-reset-ranges-desc", (row) => {
-      row.addButton((button) => {
-        button.setButtonText(t("placeholder-reset", lang));
-        button.onClick(observe(async () => {
-          const defaultRanges = [
-            { min: 0, max: 149, opacity: 0.44 },
-            { min: 150, max: 399, opacity: 0.6 },
-            { min: 400, max: 749, opacity: 0.76 },
-            { min: 750, max: 1499, opacity: 0.92 },
-            { min: 1500, max: Infinity, opacity: 1 }
-          ];
-          await this.plugin.writeOptions((old) => ({
-            ...old,
-            wordCount: {
-              ...old.wordCount,
-              heatmap: { ...old.wordCount.heatmap, colorRanges: defaultRanges }
-            }
-          }));
+    container.parent.push({
+      name: t("settings-reset-ranges", lang),
+      desc: t("settings-reset-ranges-desc", lang),
+      render: row => {
+        row.addButton(button => button.setButtonText(t("placeholder-reset", lang)).onClick(observe(async () => {
+          await this.plugin.saveColorRanges(this.plugin.options.wordCount.heatmap.colorRanges, defaultRanges());
           this.refreshSettings();
-        }));
-      });
+        })));
+      }
     });
   }
 
-  addHeatmapRefreshIntervalSetting(container: Target, _lang: Language): void {
-    fieldsFor(rows(container), this.access).field({
+  addHeatmapRefreshIntervalSetting(container: Fields, _lang: Language): void {
+    fieldsFor(container, this.access).field({
       name: "settings-heatmap-refresh-interval",
       desc: "settings-heatmap-refresh-interval-desc",
       control: { type: "number", placeholder: String(DEFAULT_REFRESH_INTERVAL), min: 100 },
@@ -807,8 +658,8 @@ export class CalendarSettingsTab extends SearchableTab {
     });
   }
 
-  addWordCountStatsMdPathSetting(container: Target, _lang: Language): void {
-    fieldsFor(rows(container), this.access).field({
+  addWordCountStatsMdPathSetting(container: Fields, _lang: Language): void {
+    fieldsFor(container, this.access).field({
       name: "settings-word-count-stats-md-path",
       desc: "settings-word-count-stats-md-path-desc",
       control: { type: "text", placeholder: "stats.md" },
@@ -817,8 +668,8 @@ export class CalendarSettingsTab extends SearchableTab {
     });
   }
 
-  addWordCountShockThresholdSetting(container: Target, lang: Language): void {
-    rows(container).field(
+  addWordCountShockThresholdSetting(container: Fields, lang: Language): void {
+    container.field(
       "settings-word-count-shock-threshold",
       "settings-word-count-shock-threshold-desc",
       { type: "number", placeholder: "1000" },
@@ -843,8 +694,8 @@ export class CalendarSettingsTab extends SearchableTab {
     );
   }
 
-  addWordCountDebounceDelaySetting(container: Target, _lang: Language): void {
-    fieldsFor(rows(container), this.access).field({
+  addWordCountDebounceDelaySetting(container: Fields, _lang: Language): void {
+    fieldsFor(container, this.access).field({
       name: "settings-word-count-debounce-delay",
       desc: "settings-word-count-debounce-delay-desc",
       control: { type: "number", placeholder: "2000" },
@@ -852,8 +703,8 @@ export class CalendarSettingsTab extends SearchableTab {
     });
   }
 
-  addWordCountAutoSaveIntervalSetting(container: Target, _lang: Language): void {
-    fieldsFor(rows(container), this.access).field({
+  addWordCountAutoSaveIntervalSetting(container: Fields, _lang: Language): void {
+    fieldsFor(container, this.access).field({
       name: "settings-word-count-auto-save-interval",
       desc: "settings-word-count-auto-save-interval-desc",
       control: { type: "number", placeholder: "30000" },
@@ -861,13 +712,13 @@ export class CalendarSettingsTab extends SearchableTab {
     });
   }
 
-  addWordCountIgnoredFilesSetting(container: Target, _lang: Language): void {
+  addWordCountIgnoredFilesSetting(container: Fields, _lang: Language): void {
     const placeholder = `Inbox/example.md    # Exact file match
 Inbox/              # Folder prefix match (includes subfolders)
 /^tmp-.*$/         # Regex (wrapped in / /)`;
 
     // Debounce helper - waits for user to stop typing before applying
-    rows(container).field(
+    container.field(
       "settings-word-count-ignored-files",
       "settings-word-count-ignored-files-desc",
       { type: "textarea", placeholder, rows: 5 },
@@ -888,10 +739,10 @@ Inbox/              # Folder prefix match (includes subfolders)
     );
   }
 
-  private addTaskSyncSettings(container: Target, lang: Language): void {
+  private addTaskSyncSettings(container: Fields, lang: Language): void {
     const tasks = this.plugin.options.assistant.tasks;
 
-    fieldsFor(rows(container), this.access).field({
+    fieldsFor(container, this.access).field({
       name: "settings-tasks-sync-interval",
       desc: "settings-tasks-sync-interval-desc",
       control: { type: "number", placeholder: "5" },
@@ -901,14 +752,14 @@ Inbox/              # Folder prefix match (includes subfolders)
 
     this.addTaskExcludedPathsSetting(container, lang);
 
-    fieldsFor(rows(container), this.access).field({
+    fieldsFor(container, this.access).field({
       name: "settings-tasks-include-link",
       desc: "settings-tasks-include-link-desc",
       control: { type: "toggle" },
       path: "assistant.tasks.includeObsidianLink"
     });
 
-    fieldsFor(rows(container), this.access).field({
+    fieldsFor(container, this.access).field({
       name: "settings-tasks-auto-notices",
       desc: "settings-tasks-auto-notices-desc",
       control: { type: "toggle" },
@@ -918,12 +769,8 @@ Inbox/              # Folder prefix match (includes subfolders)
     this.addTaskCalendarSettings(container, lang, tasks.calendar);
   }
 
-  private addTaskCalendarSettings(container: Target, lang: Language, calendar: TaskCalendarSettings): void {
-    if ("field" in container) container = container.section("settings-tasks-calendar");
-    else
-      rows(container).custom("settings-tasks-calendar", undefined, (row) => {
-        row.setHeading();
-      });
+  private addTaskCalendarSettings(container: Fields, lang: Language, calendar: TaskCalendarSettings): void {
+    container = container.section("settings-tasks-calendar");
 
     this.addTaskCalendarTextSetting(
       container,
@@ -958,7 +805,7 @@ Inbox/              # Folder prefix match (includes subfolders)
   }
 
   private addTaskCalendarTextSetting(
-    container: Target,
+    container: Fields,
     key: keyof Pick<
       TaskCalendarSettings,
       "calendarName" | "serverUrl" | "username" | "obsidianTag" | "caldavCategory"
@@ -967,35 +814,22 @@ Inbox/              # Folder prefix match (includes subfolders)
     desc: string,
     placeholder: string
   ): void {
-    fieldsFor(rows(container), this.access).field({
+    fieldsFor(container, this.access).field({
       name, desc: desc || undefined, control: { type: "text", placeholder },
       path: `assistant.tasks.calendar.${key}` as const
     });
   }
 
-  private addTaskPasswordSetting(container: Target, lang: Language, calendar: TaskCalendarSettings): void {
-    rows(container).custom("settings-tasks-password", "settings-tasks-password-desc", (passwordSetting) => {
-      const SecretComponent = (obsidian as any).SecretComponent;
-      if (SecretComponent && this.app.secretStorage) {
-        const sc = new SecretComponent(this.app, passwordSetting.controlEl);
-        sc.setValue(calendar.passwordSecretId || "");
-        sc.onChange(observe(async (value: string) => {
-          await this.updateTaskCalendar({ passwordSecretId: value });
-        }));
-      } else {
-        passwordSetting.controlEl.createDiv({
-          cls: "setting-item-description",
-          text: t("settings-tasks-secret-unavailable", lang)
-        });
-      }
-    });
+  private addTaskPasswordSetting(container: Fields, _lang: Language, calendar: TaskCalendarSettings): void {
+    container.field("settings-tasks-password", "settings-tasks-password-desc", { type: "secret" },
+      () => calendar.passwordSecretId || "", value => this.updateTaskCalendar({ passwordSecretId: value }));
   }
 
-  private addTaskExcludedPathsSetting(container: Target, _lang: Language): void {
+  private addTaskExcludedPathsSetting(container: Fields, _lang: Language): void {
     const placeholder = `Inbox/example.md    # Exact file match
 Inbox/              # Folder prefix match (includes subfolders)
 /^tmp-.*$/         # Regex (wrapped in / /)`;
-    rows(container).field(
+    container.field(
       "settings-tasks-excluded-paths",
       "settings-tasks-excluded-paths-desc",
       { type: "textarea", placeholder, rows: 5 },
@@ -1029,11 +863,11 @@ Inbox/              # Folder prefix match (includes subfolders)
     }));
   }
 
-  addMediaSettings(root: SettingsTree | HTMLElement, lang: Language): void {
+  addMediaSettings(root: SettingsTree, lang: Language): void {
     const isWin = Platform.isWin;
     const title = "media-control-title";
 
-    this.addCollapsibleSection(
+    this.addSection(
       root,
       title,
       () => this.plugin.options.media.enabled,
@@ -1046,20 +880,15 @@ Inbox/              # Folder prefix match (includes subfolders)
       isWin
         ? null
         : (contentEl) => {
-            if ("field" in contentEl) contentEl.custom("settings-media-windows-only", undefined, () => undefined);
-            else
-              contentEl.createDiv({
-                text: t("settings-media-windows-only", lang),
-                cls: "setting-item-description"
-              });
+            contentEl.items.push({ name: t("settings-media-windows-only", lang) });
           }
     );
   }
 
-  addPomodoroSettings(root: SettingsTree | HTMLElement, _lang: Language): void {
+  addPomodoroSettings(root: SettingsTree, _lang: Language): void {
     const title = "pomo-title";
 
-    this.addCollapsibleSection(
+    this.addSection(
       root,
       title,
       () => this.plugin.options.pomodoro.enabled,
@@ -1070,94 +899,90 @@ Inbox/              # Folder prefix match (includes subfolders)
         })),
       (container) => {
         // Time Settings (sub-collapsible section with expand/collapse toggle)
-        this.addCollapsibleSection(
+        this.addSection(
           container,
           "settings-pomo-time-settings",
           () => true,
           null, // No state change
           (timeContentEl) => {
-            fieldsFor(rows(timeContentEl), this.access).field({
+            fieldsFor(timeContentEl, this.access).field({
               name: "settings-pomo-work",
               desc: "settings-pomo-work-desc",
               control: { type: "number", min: 1 },
               path: "pomodoro.work"
             });
 
-            fieldsFor(rows(timeContentEl), this.access).field({
+            fieldsFor(timeContentEl, this.access).field({
               name: "settings-pomo-short-break",
               desc: "settings-pomo-short-break-desc",
               control: { type: "number", min: 1 },
               path: "pomodoro.shortBreak"
             });
 
-            fieldsFor(rows(timeContentEl), this.access).field({
+            fieldsFor(timeContentEl, this.access).field({
               name: "settings-pomo-long-break",
               desc: "settings-pomo-long-break-desc",
               control: { type: "number", min: 1 },
               path: "pomodoro.longBreak"
             });
 
-            fieldsFor(rows(timeContentEl), this.access).field({
+            fieldsFor(timeContentEl, this.access).field({
               name: "settings-pomo-long-break-interval",
               desc: "settings-pomo-long-break-interval-desc",
               control: { type: "number", min: 1 },
               path: "pomodoro.longBreakInterval"
             });
 
-            fieldsFor(rows(timeContentEl), this.access).field({
+            fieldsFor(timeContentEl, this.access).field({
               name: "settings-pomo-auto-cycles",
               desc: "settings-pomo-auto-cycles-desc",
               control: { type: "number", min: 0 },
               path: "pomodoro.autoCycles"
             });
 
-            fieldsFor(rows(timeContentEl), this.access).field({
+            fieldsFor(timeContentEl, this.access).field({
               name: "settings-pomo-continuous",
               desc: "settings-pomo-continuous-desc",
               control: { type: "toggle" },
               path: "pomodoro.continuous"
             });
-          },
-          false, // Default closed
-          true // Show toggle for collapsing/expanding
+          }
         );
 
         // Notification Settings (sub-collapsible section with expand/collapse toggle)
-        this.addCollapsibleSection(
+        this.addSection(
           container,
           "settings-notification-settings",
           () => true,
           null, // No state change
           (notificationContentEl) => {
-            fieldsFor(rows(notificationContentEl), this.access).field({
+            fieldsFor(notificationContentEl, this.access).field({
               name: "settings-notification-sound",
               desc: "settings-notification-sound-desc",
               control: { type: "toggle" },
               path: "pomodoro.notification.sound"
             });
 
-            fieldsFor(rows(notificationContentEl), this.access).field({
+            fieldsFor(notificationContentEl, this.access).field({
               name: "settings-use-system-notification",
               desc: "settings-use-system-notification-desc",
               control: { type: "toggle" },
               path: "pomodoro.notification.system"
             });
-          },
-          false, // Default closed
-          true // Show toggle for collapsing/expanding
+          }
         );
       }
     );
   }
 
   private addPeriodicNoteSetting(
-    container: Target,
+    container: Fields,
     granularity: "day" | "week" | "month" | "quarter" | "year",
     label: Parameters<typeof t>[0],
     _config: PeriodicConfig,
     _lang: Language
   ): void {
-    this.addCollapsibleSection(
+    this.addSection(
       container,
       label,
       () => this.plugin.options.periodicNotes[granularity].enabled,
@@ -1171,157 +996,85 @@ Inbox/              # Folder prefix match (includes subfolders)
         }));
       },
       (contentEl) => {
-        // Format
-        fieldsFor(rows(contentEl), this.access).field({
-          name: "settings-periodic-format",
-          desc: "settings-periodic-format-desc",
-          control: { type: "text", placeholder: "YYYY-MM-DD" },
-          path: `periodicNotes.${granularity}.format` as const
-        });
-
-        // Folder
-        fieldsFor(rows(contentEl), this.access).field({
-          name: "settings-periodic-folder",
-          desc: "settings-periodic-folder-desc",
-          control: { type: "text", placeholder: "Daily/" },
-          path: `periodicNotes.${granularity}.folder` as const
-        });
-
-        // Template
-        const templateTitleKey = `template-title-${granularity}` as Parameters<typeof t>[0];
-        rows(contentEl).custom(templateTitleKey, "settings-common-template-desc", (row) => {
-          row.addText((textfield) => {
-            textfield.setPlaceholder(DEFAULT_PERIODIC_TEMPLATE_PATH[granularity]);
-            textfield.setValue(this.plugin.options.periodicNotes[granularity].templatePath ?? "");
-            new FileSuggest(this.app, textfield.inputEl);
-            textfield.onChange(observe(async (value) => {
-              return this.plugin.writeOptions((old) => ({
-                ...old,
+        contentEl.custom("settings-periodic-format", "settings-periodic-format-desc", row => {
+          row.addMomentFormat(format => format.setDefaultFormat(DEFAULT_FORMAT[granularity])
+            .setSampleEl(row.descEl.createDiv())
+            .setValue(this.plugin.options.periodicNotes[granularity].format || "")
+            .onChange(observe(async value => {
+              await this.plugin.writeOptions(old => ({
                 periodicNotes: {
                   ...old.periodicNotes,
-                  [granularity]: {
-                    ...old.periodicNotes[granularity],
-                    templatePath: value.trim()
-                  }
+                  [granularity]: { ...old.periodicNotes[granularity], format: value }
                 }
               }));
-            }));
-          });
+            })));
+        });
+        const normalize = (value: string) => value.trim() ? normalizePath(value.trim()) : "";
+        fieldsFor(contentEl, this.access).field({
+          name: "settings-periodic-folder",
+          desc: "settings-periodic-folder-desc",
+          control: { type: "folder", placeholder: "Daily/" },
+          path: `periodicNotes.${granularity}.folder` as const,
+          toStorage: normalize
+        });
+        fieldsFor(contentEl, this.access).field({
+          name: "template-title-" + granularity,
+          desc: "settings-common-template-desc",
+          control: { type: "file", placeholder: DEFAULT_PERIODIC_TEMPLATE_PATH[granularity],
+            filter: file => file.extension.toLowerCase() === "md" },
+          path: `periodicNotes.${granularity}.templatePath` as const,
+          fromStorage: value => value ?? "",
+          toStorage: normalize
         });
 
         // Open at Startup
-        fieldsFor(rows(contentEl), this.access).field({
+        fieldsFor(contentEl, this.access).field({
           name: "settings-periodic-open-at-startup",
           desc: "settings-periodic-open-at-startup-desc",
           control: { type: "toggle" },
           path: `periodicNotes.${granularity}.openAtStartup` as const
         });
-      },
-      false // Default closed
+      }
     );
   }
 
-  private addCollapsibleSection(
-    parent: SettingsTree | Target,
+  private addSection(
+    parent: SettingsTree | Fields,
     key: Parameters<typeof t>[0],
 
     readEnabled: () => boolean,
     onToggle: ((enabled: boolean) => Promise<void>) | null,
-    contentBuilder: ((container: Target) => void) | null,
-    defaultOpen = false,
-    showToggle = true
+    contentBuilder: ((container: Fields) => void) | null
   ): void {
     const enabled = readEnabled();
-    if ("page" in parent || "field" in parent) {
-      const group = "page" in parent ? parent.group(parent.page(key), key) : parent.section(key, !onToggle);
-      if (onToggle) {
-        const aliases: Record<string, string[]> = {
-          "settings-assistant-panel-title": [
-            t("settings-tasks-title"),
-            t("settings-weather-title"),
-            "CalDAV",
-            "weather",
-            "calendar"
-          ],
-          "settings-tasks-title": ["CalDAV", t("settings-tasks-calendar-name")],
-          "settings-word-count-section-title": ["heatmap", t("settings-word-count-bg-title")],
-          "settings-weather-title": ["QWeather", t("settings-weather-token")],
-          "settings-periodic-notes-section": ["daily", t("settings-periodic-folder")],
-          "pomo-title": ["pomodoro", t("settings-notification-settings")]
-        };
-        group.field(
-          key,
-          undefined,
-          { type: "toggle" },
-          readEnabled,
-          async (value) => {
-            await onToggle(value);
-            this.refreshSettings();
-          },
-          aliases[key]
-        );
-      }
-      if (!onToggle || enabled) contentBuilder?.(group);
-      return;
+    const group = "page" in parent ? parent.group(parent.page(key), key) : parent.section(key, !onToggle);
+    if (onToggle) {
+      const aliases: Record<string, string[]> = {
+        "settings-assistant-panel-title": [
+          t("settings-tasks-title"),
+          t("settings-weather-title"),
+          "CalDAV",
+          "weather",
+          "calendar"
+        ],
+        "settings-tasks-title": ["CalDAV", t("settings-tasks-calendar-name")],
+        "settings-word-count-section-title": ["heatmap", t("settings-word-count-bg-title")],
+        "settings-weather-title": ["QWeather", t("settings-weather-token")],
+        "settings-periodic-notes-section": ["daily", t("settings-periodic-folder")],
+        "pomo-title": ["pomodoro", t("settings-notification-settings")]
+      };
+      group.field(
+        key,
+        undefined,
+        { type: "toggle" },
+        readEnabled,
+        async (value) => {
+          await onToggle(value);
+          this.refreshSettings();
+        },
+        aliases[key]
+      );
     }
-    const title = t(key);
-    const list = createSettingsList(parent);
-    let section: Setting;
-    let currentState = enabled; // Internal state for stateless containers
-
-    if (showToggle) {
-      section = new Setting(list).setName(title).addToggle((toggle) => {
-        toggle.setValue(currentState).onChange((value) => {
-          currentState = value; // Update internal state
-          // Only call onToggle if it's provided (not null)
-          if (onToggle !== null) {
-            void onToggle(value).catch(reportApplyError);
-          }
-        });
-      });
-    } else {
-      // Create a pure container/label without toggle
-      section = new Setting(list).setName(title);
-    }
-
-    section.settingEl.addClass("assistant-settings-section-header", "assistant-work-section-header");
-    if (!contentBuilder) {
-      section.settingEl.addClass("is-toggle-only");
-      return;
-    }
-
-    const contentContainer = list.createDiv({ cls: "assistant-work-group-body" });
-
-    let hasBuiltContent = false;
-
-    const toggleContent = () => {
-      if (contentContainer.style.display === "none") {
-        contentContainer.style.display = "block";
-        if (!hasBuiltContent) {
-          contentBuilder(contentContainer);
-          hasBuiltContent = true;
-        }
-      } else {
-        contentContainer.style.display = "none";
-      }
-    };
-
-    // If no toggle, always show content
-    if (showToggle) {
-      section.settingEl.addClass("is-collapsible");
-      contentContainer.style.display = defaultOpen ? "block" : "none";
-
-      if (defaultOpen) {
-        contentBuilder(contentContainer);
-        hasBuiltContent = true;
-      }
-
-      section.settingEl.addEventListener("click", toggleContent);
-    } else {
-      // No toggle - always show content
-      contentContainer.style.display = "block";
-      contentBuilder(contentContainer);
-      hasBuiltContent = true;
-    }
+    if (!onToggle || enabled) contentBuilder?.(group);
   }
 }

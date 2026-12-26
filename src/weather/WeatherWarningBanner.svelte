@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { actionButton } from "src/ui/nativeControls";
   import { settings, pluginCache } from "../ui/stores";
   import { setIcon } from "obsidian";
   import { onMount } from "svelte";
@@ -46,11 +47,9 @@
           <span class="warning-text" title={warning.text}
             >{warning.typeName}: {warning.title}</span
           >
-          <button
-            class="dismiss-btn"
-            on:click={(e) => handleDismiss(e, warning.id)}
-            aria-label="Dismiss">×</button
-          >
+          <span class="dismiss-btn"
+            use:actionButton={{ click: e => handleDismiss(e, warning.id), label: "Dismiss", icon: "x" }}
+          ></span>
         </div>
       {/each}
     </div>

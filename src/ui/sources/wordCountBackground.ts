@@ -7,13 +7,9 @@ import { dailyNotes, settings, weeklyNotes } from "../stores";
 import WordCountStats from "../../wordCountStats";
 
 // Default color mapping configuration
-const DEFAULT_COLOR_MAPPING = [
-  { min: 0, max: 149, opacity: 0.44 },
-  { min: 150, max: 399, opacity: 0.6 },
-  { min: 400, max: 749, opacity: 0.76 },
-  { min: 750, max: 1499, opacity: 0.92 },
-  { min: 1500, max: Infinity, opacity: 1 }
-];
+import { defaultRanges, heatmapLevel } from "../../colorRanges";
+
+const DEFAULT_COLOR_MAPPING = defaultRanges();
 
 export class WordCountBackgroundSource {
   private getWordCountStats: () => WordCountStats | null;
@@ -27,20 +23,6 @@ export class WordCountBackgroundSource {
   private getColorMapping(): Array<{ min: number; max: number; opacity: number }> {
     const currentSettings = get(settings);
     return currentSettings?.wordCount?.heatmap?.colorRanges ?? DEFAULT_COLOR_MAPPING;
-  }
-
-  // Get heatmap level (0-4) based on word count
-  private getLevelForWordCount(
-    wordCount: number,
-    colorMapping: Array<{ min: number; max: number; opacity: number }>
-  ): number {
-    for (let i = 0; i < colorMapping.length; i++) {
-      const range = colorMapping[i];
-      if (wordCount >= range.min && wordCount <= range.max) {
-        return i;
-      }
-    }
-    return -1;
   }
 
   getDailyMetadata: (date: Moment) => Promise<IDayMetadata> = async (date: Moment) => {
@@ -58,7 +40,7 @@ export class WordCountBackgroundSource {
     // Logic update: If wordCount is 0, we treat it as "no data" (transparent), unless explicitly mapped otherwise.
     // However, the user complained about future dates (0 words) being grey. 
     // So we force level -1 if wordCount is 0.
-    const level = wordCount === 0 ? -1 : this.getLevelForWordCount(wordCount, colorMapping);
+    const level = heatmapLevel(wordCount, colorMapping);
 
     const classes = file ? ["has-note"] : [];
 

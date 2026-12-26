@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { actionButton } from "src/ui/nativeControls";
   import type { Moment } from "moment";
   import { fly } from "svelte/transition";
 
@@ -93,15 +94,12 @@
   <div class="timeline-container">
     <div
       class="leaf-periodic-button"
-      on:click={toggleCalendarVisibility}
-      on:keydown={(e) => e.key === "Enter" && toggleCalendarVisibility()}
-      role="button"
-      tabindex="0"
-    >
+      use:actionButton={{ click: toggleCalendarVisibility }}
+    ><span>
       {#if periodicData.matchData.exact === false}
         <RelativeIcon />
       {/if}
-      {relativeDataStr}
+      {relativeDataStr}</span>
     </div>
     {#if showTimeline}
       <div class="timeline-view" in:fly={{ x: 8 }} out:fly={{ x: 8 }}>
@@ -116,13 +114,8 @@
             </div>
             <div
               class="timeline-day"
-              on:click={() => openPeriodicNoteInView("day", weekDay)}
-              on:keydown={(e) =>
-                e.key === "Enter" && openPeriodicNoteInView("day", weekDay)}
-              role="button"
-              tabindex="0"
-            >
-              {weekDay.format("DD")}
+              use:actionButton={{ click: () => openPeriodicNoteInView("day", weekDay) }}
+            ><span>{weekDay.format("DD")}</span>
             </div>
           </div>
         {/each}

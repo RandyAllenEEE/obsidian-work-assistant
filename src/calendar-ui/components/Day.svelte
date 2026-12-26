@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { actionButton } from "src/ui/nativeControls";
   import type { Moment } from "moment";
   import { getDateUID } from "obsidian-daily-notes-interface";
 
@@ -31,18 +32,18 @@
       class:active={selectedId === getDateUID(date, "day")}
       class:adjacent-month={!date.isSame(displayedMonth, "month")}
       class:today={date.isSame(today, "day")}
-      on:click={onClick && ((e) => onClick(date, isMetaPressed(e)))}
+      use:actionButton={{ click: e => onClick?.(date, isMetaPressed(e)) }}
       on:contextmenu={onContextMenu && ((e) => onContextMenu(date, e))}
       on:pointerover={onHover &&
         ((e) => onHover(date, e.target, isMetaPressed(e)))}
       {...metadata.dataAttributes || {}}
     >
-      {date.format("D")}
-      <div class="dot-container">
+      <span>{date.format("D")}
+      <span class="dot-container">
         {#each metadata.dots as dot}
           <Dot {...dot} />
         {/each}
-      </div>
+      </span></span>
     </div>
   </MetadataResolver>
 </td>

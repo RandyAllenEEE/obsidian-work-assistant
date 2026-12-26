@@ -140,6 +140,9 @@ export interface Translation {
   "settings-periodic-notes-title": string;
 
   "modal-create-note-cta": string;
+  "range-invalid": string;
+  "range-save": string;
+  "range-failure": string;
   "modal-cancel": string;
 
 
