@@ -1,3 +1,4 @@
+import { confirmAction } from "./utils/settings/confirm";
 import { observe } from "./utils/settings/lifecycle";
 import { fieldsFor } from "./utils/settings/fields";
 import { SettingsAccess } from "./utils/settings/access";
@@ -638,7 +639,7 @@ export class CalendarSettingsTab extends SearchableTab {
           const current = this.plugin.options.wordCount.heatmap.colorRanges;
           new RangeModal(this.app, current, index, async draft => {
             await this.plugin.saveColorRanges(current, draft);
-            this.refreshSettings();
+            if (!this.plugin.settingsWriter.isClosed()) this.refreshSettings();
           }).open();
         }
       }))
@@ -647,9 +648,22 @@ export class CalendarSettingsTab extends SearchableTab {
       name: t("settings-reset-ranges", lang),
       desc: t("settings-reset-ranges-desc", lang),
       render: row => {
+        let busy = false;
         row.addButton(button => button.setButtonText(t("placeholder-reset", lang)).onClick(observe(async () => {
-          await this.plugin.saveColorRanges(this.plugin.options.wordCount.heatmap.colorRanges, defaultRanges());
-          this.refreshSettings();
+          if (busy) return;
+          const before = this.plugin.options.wordCount.heatmap.colorRanges;
+          busy = true;
+          button.setDisabled(true);
+          try {
+            if (!await confirmAction(this.app, t("settings-reset-ranges", lang),
+              t("settings-reset-ranges-desc", lang), t("placeholder-reset", lang),
+              t("modal-cancel", lang), this.plugin.settingsWriter.signal)) return;
+            await this.plugin.saveColorRanges(before, defaultRanges());
+            if (!this.plugin.settingsWriter.isClosed()) this.refreshSettings();
+          } finally {
+            button.setDisabled(false);
+            busy = false;
+          }
         })));
       }
     });

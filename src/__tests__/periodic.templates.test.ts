@@ -1,6 +1,7 @@
 import moment from "moment";
 import {
   applyTemplateTransformations,
+  capturePeriodicNote,
   getTemplateContents,
   resolvePeriodicNotePath,
 } from "../periodic/utils";
@@ -170,6 +171,19 @@ describe("periodic bundled templates", () => {
         "{{year-1y:YYYY}} {{year+1y:YYYY}}"
       )
     ).toBe("2025 2027");
+  });
+
+  test("confirmation cannot redirect the template, date or destination of a pending creation", () => {
+    const settings = createSettings();
+    const date = moment("2026-06-03");
+    const captured = capturePeriodicNote(settings, "day", date);
+    date.add(1, "day");
+    settings.periodicNotes.day.folder = "Elsewhere";
+    settings.periodicNotes.day.templatePath = "new.md";
+    expect(captured.options.periodicNotes.day.templatePath).not.toBe("new.md");
+    expect(captured.destination).toBe("Daily/Notes/2026/06/2026-06-03.md");
+    expect(resolvePeriodicNotePath(captured.options, "day", captured.day, { extension: true }))
+      .toBe(captured.destination);
   });
 
   test("resolvePeriodicNotePath uses configured folder and format", () => {

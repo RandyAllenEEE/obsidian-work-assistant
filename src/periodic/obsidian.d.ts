@@ -27,10 +27,6 @@ declare module "obsidian" {
     ): EventRef;
   }
 
-  interface CommandManager {
-    removeCommand(commandName: string): void;
-  }
-
   interface MarkdownView {
     onMarkdownFold(): void;
   }
@@ -110,7 +106,6 @@ declare module "obsidian" {
   }
 
   export interface App {
-    commands: CommandManager;
     foldManager: FoldManager;
     internalPlugins: InternalPlugins;
     plugins: CommunityPluginManager;

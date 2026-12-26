@@ -10,7 +10,7 @@ interface IConfirmationDialogParams {
 
 export function confirmationDialog(app: App, { cta, onAccept, text, title }: IConfirmationDialogParams) {
   return new ConfirmationModal(app).setTitle(title).setContent(text)
-    .addCancelButton(t("modal-cancel"))
+    .addButton(button => button.setButtonText(t("modal-cancel")).setCancel().setInitialFocus())
     .addButton(button => button.setButtonText(cta).setCta().onClick(onAccept));
 }
 

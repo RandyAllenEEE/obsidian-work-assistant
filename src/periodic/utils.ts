@@ -132,6 +132,16 @@ function renderDate(date: Moment, fallback: string, momentFormat?: string): stri
   return momentFormat ? date.format(momentFormat.substring(1).trim()) : fallback;
 }
 
+/** A creation must use the same destination before and after the confirmation. */
+export function capturePeriodicNote(settings: ISettings, granularity: Granularity, date: Moment): {
+  options: ISettings; day: Moment; destination: string;
+} {
+  const options = structuredClone(settings);
+  const day = date.clone();
+  const destination = resolvePeriodicNotePath(options, granularity, day, { extension: true });
+  return { options, day, destination };
+}
+
 export function resolvePeriodicNotePath(
   settings: ISettings,
   granularity: Granularity,

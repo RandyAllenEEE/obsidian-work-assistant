@@ -12,6 +12,7 @@ export class RangeModal extends Modal {
     this.setTitle(t("settings-color-range"));
     const draft = this.ranges.map(range => ({ ...range }));
     const labels: HTMLElement[] = [];
+    const rows: Setting[] = [];
     const describe = () => draft.forEach(({ min, max }, i) => {
       const last = max === Infinity ? t("word-count-range-infinity") : String(max);
       labels[i].setText(Number.isNaN(min) || Number.isNaN(max) ? "—" : min + " – " + last);
@@ -21,6 +22,7 @@ export class RangeModal extends Modal {
     let focus: HTMLInputElement | undefined;
     draft.forEach((range, i) => {
       const row = new Setting(group.listEl).setName(t("settings-color-range") + " " + (i + 1));
+      rows.push(row);
       labels.push(row.descEl);
       if (i < draft.length - 1) {
         row.addText(text => {
@@ -46,8 +48,9 @@ export class RangeModal extends Modal {
     describe();
     const error = this.contentEl.createDiv({ cls: "mod-warning", attr: { role: "alert" } });
     let busy = false;
-    new Setting(this.contentEl)
-      .addButton(button => button.setButtonText(t("modal-cancel")).onClick(() => { if (!busy) this.close(); }))
+    const actions = new Setting(this.contentEl);
+    rows.push(actions);
+    actions.addButton(button => button.setButtonText(t("modal-cancel")).onClick(() => { if (!busy) this.close(); }))
       .addButton(button => button.setButtonText(t("range-save")).setCta().onClick(async () => {
         if (busy) return;
         if (!validRanges(draft)) {
@@ -55,7 +58,7 @@ export class RangeModal extends Modal {
           return;
         }
         busy = true;
-        button.setDisabled(true);
+        rows.forEach(row => row.setDisabled(true));
         try {
           await this.save(draft.map(range => ({ ...range })));
           this.close();
@@ -63,7 +66,7 @@ export class RangeModal extends Modal {
           error.setText(t("range-failure"));
         } finally {
           busy = false;
-          button.setDisabled(false);
+          rows.forEach(row => row.setDisabled(false));
         }
       }));
     focus?.focus();

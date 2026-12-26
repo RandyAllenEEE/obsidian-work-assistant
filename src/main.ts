@@ -1,3 +1,4 @@
+import { commitSettings } from "./utils/settings/save-queue";
 import { settingsWriter, watchExit, reportApplyError } from "./utils/settings/lifecycle";
 import type { Moment, WeekSpec } from "moment";
 import { Plugin, addIcon, debounce, TFile, Platform } from "obsidian";
@@ -30,7 +31,7 @@ import {
   getFormat,
   getPeriodicNoteCreationPath
 } from "./periodic/utils";
-import { resolvePeriodicNotePath } from "./periodic/utils";
+import { capturePeriodicNote } from "./periodic/utils";
 import type { PeriodicNoteCachedMetadata } from "./periodic/cache";
 import TimelineManager from "./periodic/timeline/manager";
 
@@ -518,7 +519,8 @@ export default class CalendarPlugin extends Plugin {
   }
 
   async writeOptions(
-    changeOpts: (settings: ISettings) => Partial<ISettings>
+    changeOpts: (settings: ISettings) => Partial<ISettings>,
+    restore?: () => void
   ): Promise<void> {
     if (this.stopped) return;
     let nextOptions: ISettings;
@@ -528,7 +530,7 @@ export default class CalendarPlugin extends Plugin {
       return nextOptions;
     });
     this.options = nextOptions!;
-    await this.settingsWriter.request();
+    await this.settingsWriter.request(0, restore);
   }
 
   async saveColorRanges(previous: ColorRange[], ranges: ColorRange[]): Promise<void> {
@@ -539,15 +541,15 @@ export default class CalendarPlugin extends Plugin {
       ...old,
       wordCount: { ...old.wordCount, heatmap: { ...old.wordCount.heatmap, colorRanges } }
     });
-    try {
-      await this.writeOptions(old => replace(old, ranges));
-    } catch (error) {
-      if (settingsEqual(ranges, this.options.wordCount.heatmap.colorRanges)) {
-        this.options = replace(this.options, previous);
-        settings.set(this.options);
+    await commitSettings(
+      restore => this.writeOptions(old => replace(old, ranges), restore),
+      () => {
+        if (settingsEqual(ranges, this.options.wordCount.heatmap.colorRanges)) {
+          this.options = replace(this.options, previous);
+          settings.set(this.options);
+        }
       }
-      throw error;
-    }
+    );
   }
 
   // Applying options may enqueue another write. Disk completion never waits for this loop.
@@ -641,7 +643,7 @@ export default class CalendarPlugin extends Plugin {
     for (const period of previous) {
       if (next.includes(period)) continue;
       for (const cmd of getCommands(this.app, this, period)) {
-        this.app.commands.removeCommand(`${this.manifest.id}:${cmd.id}`);
+        this.removeCommand(cmd.id);
       }
     }
     for (const period of next) {
@@ -677,11 +679,11 @@ export default class CalendarPlugin extends Plugin {
     date: Moment
   ): Promise<TFile | null> {
     if (!this.options.periodicNotes.enabled) return null;
-    const destination = resolvePeriodicNotePath(this.options, granularity, date, { extension: true });
+    const { options, day, destination } = capturePeriodicNote(this.options, granularity, date);
     const inFlight = this.periodicNoteCreations.get(destination);
     if (inFlight) return inFlight;
 
-    const creation = this.createPeriodicNoteInternal(granularity, date).finally(() => {
+    const creation = this.createPeriodicNoteInternal(granularity, day, options).finally(() => {
       if (this.periodicNoteCreations.get(destination) === creation) {
         this.periodicNoteCreations.delete(destination);
       }
@@ -692,13 +694,14 @@ export default class CalendarPlugin extends Plugin {
 
   private async createPeriodicNoteInternal(
     granularity: Granularity,
-    date: Moment
+    date: Moment,
+    options: ISettings
   ): Promise<TFile | null> {
-    const config = (this.options.periodicNotes as PeriodicNotesConfig)[granularity];
-    const format = getFormat(this.options, granularity);
+    const config = (options.periodicNotes as PeriodicNotesConfig)[granularity];
+    const format = getFormat(options, granularity);
     const filename = date.format(format);
 
-    if (this.options.assistant.calendar.shouldConfirmBeforeCreate) {
+    if (options.assistant.calendar.shouldConfirmBeforeCreate) {
       const confirmed = await new Promise<boolean>((resolve) => {
         let accepted = false;
         const modal = confirmationDialog(this.app, {
@@ -707,14 +710,16 @@ export default class CalendarPlugin extends Plugin {
           cta: t("modal-create-note-cta"),
           onAccept: async () => {
             accepted = true;
-            resolve(true);
           },
         });
-        const originalOnClose = modal.onClose;
-        modal.onClose = () => {
-          originalOnClose.call(modal);
-          if (!accepted) resolve(false);
-        };
+        const signal = this.settingsWriter.signal;
+        const cancel = () => modal.close();
+        modal.setCloseCallback(() => {
+          signal.removeEventListener("abort", cancel);
+          resolve(accepted && !signal.aborted);
+        });
+        if (signal.aborted) return resolve(false);
+        signal.addEventListener("abort", cancel, { once: true });
         modal.open();
       });
 
@@ -732,9 +737,11 @@ export default class CalendarPlugin extends Plugin {
       date,
       format,
       templateContents,
-      { settings: this.options }
+      { settings: options }
     );
-    const destPath = await getPeriodicNoteCreationPath(this.app, this.options, granularity, date);
+    if (this.stopped || !this.options.periodicNotes.enabled) return null;
+    const destPath = await getPeriodicNoteCreationPath(this.app, options, granularity, date);
+    if (this.stopped || !this.options.periodicNotes.enabled) return null;
     const existing = this.app.vault.getAbstractFileByPath(destPath);
     if (existing instanceof TFile) return existing;
     try {
@@ -890,7 +897,7 @@ export default class CalendarPlugin extends Plugin {
 
     const commands = ['start-pomo', 'pause-pomo', 'quit-pomo'];
     commands.forEach(id => {
-      this.app.commands.removeCommand(`${this.manifest.id}:${id}`);
+      this.removeCommand(id);
     });
   }
 
@@ -1018,7 +1025,7 @@ export default class CalendarPlugin extends Plugin {
       "view-task-sync-status",
       "refresh-tasks",
     ];
-    commandIds.forEach((id) => this.app.commands.removeCommand(`${this.manifest.id}:${id}`));
+    commandIds.forEach((id) => this.removeCommand(id));
 
     if (!enabled) return;
 
