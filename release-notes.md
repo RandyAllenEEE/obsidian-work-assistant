@@ -1,5 +1,12 @@
 # Release notes
 
+## 5.0.1
+
+- Edit word count ranges in a native dialog. Changing an upper bound updates the next lower bound. The final range stays open-ended.
+- Choose vault folders and Markdown templates for periodic notes, preview date formats and select the word count report file.
+- Use Obsidian secret references for weather and CalDAV, and native controls for calendar and task actions.
+- Requires Obsidian 1.13.4 or later.
+
 ## 5.0.0
 
 - Find calendar, Pomodoro, word count, media and assistant panel settings through native search.

@@ -2,9 +2,13 @@
 
 Requires Obsidian 1.13.4 or later for native, searchable settings.
 
+## What's New in v5.0.1
+
+Edit a heatmap range and preview the next threshold before saving. Choose periodic note templates from your vault and manage weather and CalDAV secrets through Obsidian.
+
 ## What's New in v5.0.0
 
-Use native settings search in Obsidian 1.13 and later. Older versions retain the previous settings page. Calendar and widget changes use a serialized save queue. Existing preferences and statistics files remain compatible.
+Use native settings search in Obsidian 1.13 and later. Calendar and widget changes use a serialized save queue. Existing preferences and statistics files remain compatible.
 
 ## Installation
 
