@@ -138,6 +138,7 @@ export default {
   "settings-timeline-desc": "Adds a collapsible timeline to the top-right of all periodic notes",
   "settings-periodic-notes-title": "Periodic Notes",
   "range-save": "Save",
+  "range-minimum": "Enter a whole number of at least {min}.",
   "range-invalid": "Use consecutive, non-negative whole numbers and opacity between 0 and 1.",
   "range-failure": "Unable to save. Check the settings and retry.",
   "modal-cancel": "Never mind",

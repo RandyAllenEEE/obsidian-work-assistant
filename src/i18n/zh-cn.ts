@@ -138,6 +138,7 @@ export default {
   "settings-timeline-desc": "在所有周期性笔记的右上角添加一个可折叠的时间线",
   "settings-periodic-notes-title": "周期笔记",
   "range-save": "保存",
+  "range-minimum": "请输入不小于 {min} 的整数。",
   "range-invalid": "请使用连续的非负整数区间，不透明度应在 0 至 1 之间。",
   "range-failure": "保存失败，请检查当前设置后重试。",
   "modal-cancel": "取消",

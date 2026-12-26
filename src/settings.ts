@@ -1,7 +1,7 @@
 import { observe } from "./utils/settings/lifecycle";
 import { fieldsFor } from "./utils/settings/fields";
 import { SettingsAccess } from "./utils/settings/access";
-import { normalizePath, Platform, Notice } from "obsidian";
+import { normalizePath, Platform } from "obsidian";
 import { SearchableTab, SettingsTree } from "./searchable-settings";
 import type { Fields } from "./searchable-settings";
 import type { App } from "obsidian";
@@ -524,7 +524,9 @@ export class CalendarSettingsTab extends SearchableTab {
             fieldsFor(contentEl, this.access).field({
               name: "settings-weather-interval",
               desc: "settings-weather-interval-desc",
-              control: { type: "number", min: 1 },
+              control: { type: "number", min: 1, step: 1 },
+              validate: value => Number.isSafeInteger(value) && value >= 1,
+              validationMessage: t("range-minimum").replace("{min}", "1"),
               path: "assistant.weather.refreshInterval"
             });
 
@@ -532,7 +534,9 @@ export class CalendarSettingsTab extends SearchableTab {
             fieldsFor(contentEl, this.access).field({
               name: "settings-weather-daily-interval",
               desc: "settings-weather-daily-interval-desc",
-              control: { type: "number", min: 1 },
+              control: { type: "number", min: 1, step: 1 },
+              validate: value => Number.isSafeInteger(value) && value >= 1,
+              validationMessage: t("range-minimum").replace("{min}", "1"),
               path: "assistant.weather.dailyRefreshInterval"
             });
 
@@ -553,7 +557,9 @@ export class CalendarSettingsTab extends SearchableTab {
     fieldsFor(container, this.access).field({
       name: "settings-words-per-dot",
       desc: "settings-words-per-dot-desc",
-      control: { type: "number", placeholder: String(DEFAULT_WORDS_PER_DOT), min: 1 },
+      control: { type: "number", placeholder: String(DEFAULT_WORDS_PER_DOT), min: 1, step: 1 },
+      validate: value => Number.isSafeInteger(value) && value >= 1,
+      validationMessage: t("range-minimum").replace("{min}", "1"),
       path: "periodicNotes.wordsPerDot"
     });
   }
@@ -653,7 +659,9 @@ export class CalendarSettingsTab extends SearchableTab {
     fieldsFor(container, this.access).field({
       name: "settings-heatmap-refresh-interval",
       desc: "settings-heatmap-refresh-interval-desc",
-      control: { type: "number", placeholder: String(DEFAULT_REFRESH_INTERVAL), min: 100 },
+      control: { type: "number", placeholder: String(DEFAULT_REFRESH_INTERVAL), min: 100, step: 1 },
+      validate: value => Number.isSafeInteger(value) && value >= 100,
+      validationMessage: t("range-minimum").replace("{min}", "100"),
       path: "wordCount.heatmap.refreshInterval"
     });
   }
@@ -669,36 +677,23 @@ export class CalendarSettingsTab extends SearchableTab {
   }
 
   addWordCountShockThresholdSetting(container: Fields, lang: Language): void {
-    container.field(
-      "settings-word-count-shock-threshold",
-      "settings-word-count-shock-threshold-desc",
-      { type: "number", placeholder: "1000" },
-      () => this.plugin.options.wordCount.shockThreshold,
-      async (value) => {
-        const parsed = value;
-        const valid = Number.isInteger(parsed) && (parsed === -1 || parsed > 0);
-        if (!valid) {
-          new Notice(
-            lang === "zh-cn"
-              ? `大变化阈值必须为 -1（禁用）或正整数，已回退为默认值 ${defaultSettings.wordCount.shockThreshold}`
-              : `Shock threshold must be -1 (disable) or a positive integer. Reverted to default: ${defaultSettings.wordCount.shockThreshold}`
-          );
-        }
-        await this.plugin.writeOptions((old) => ({
-          wordCount: {
-            ...old.wordCount,
-            shockThreshold: valid ? parsed : defaultSettings.wordCount.shockThreshold
-          }
-        }));
-      }
-    );
+    fieldsFor(container, this.access).field({
+      name: "settings-word-count-shock-threshold",
+      desc: "settings-word-count-shock-threshold-desc",
+      control: { type: "number", placeholder: "1000", min: -1, step: 1 },
+      path: "wordCount.shockThreshold",
+      validate: value => value === -1 || Number.isSafeInteger(value) && value > 0,
+      validationMessage: t("settings-word-count-shock-threshold-desc", lang)
+    });
   }
 
   addWordCountDebounceDelaySetting(container: Fields, _lang: Language): void {
     fieldsFor(container, this.access).field({
       name: "settings-word-count-debounce-delay",
       desc: "settings-word-count-debounce-delay-desc",
-      control: { type: "number", placeholder: "2000" },
+      control: { type: "number", placeholder: "2000", min: 0, step: 1 },
+      validate: value => Number.isSafeInteger(value) && value >= 0,
+      validationMessage: t("range-minimum").replace("{min}", "0"),
       path: "wordCount.debounceDelay"
     });
   }
@@ -707,7 +702,9 @@ export class CalendarSettingsTab extends SearchableTab {
     fieldsFor(container, this.access).field({
       name: "settings-word-count-auto-save-interval",
       desc: "settings-word-count-auto-save-interval-desc",
-      control: { type: "number", placeholder: "30000" },
+      control: { type: "number", placeholder: "30000", min: 1, step: 1 },
+      validate: value => Number.isSafeInteger(value) && value >= 1,
+      validationMessage: t("range-minimum").replace("{min}", "1"),
       path: "wordCount.autoSaveInterval"
     });
   }
@@ -745,7 +742,9 @@ Inbox/              # Folder prefix match (includes subfolders)
     fieldsFor(container, this.access).field({
       name: "settings-tasks-sync-interval",
       desc: "settings-tasks-sync-interval-desc",
-      control: { type: "number", placeholder: "5" },
+      control: { type: "number", placeholder: "5", min: 0, step: 1 },
+      validate: value => Number.isSafeInteger(value) && value >= 0,
+      validationMessage: t("range-minimum").replace("{min}", "0"),
       path: "assistant.tasks.syncInterval",
       toStorage: value => Math.max(0, Math.trunc(value) || 0)
     });
@@ -908,35 +907,45 @@ Inbox/              # Folder prefix match (includes subfolders)
             fieldsFor(timeContentEl, this.access).field({
               name: "settings-pomo-work",
               desc: "settings-pomo-work-desc",
-              control: { type: "number", min: 1 },
+              control: { type: "number", min: 1, step: 1 },
+              validate: value => Number.isSafeInteger(value) && value >= 1,
+              validationMessage: t("range-minimum").replace("{min}", "1"),
               path: "pomodoro.work"
             });
 
             fieldsFor(timeContentEl, this.access).field({
               name: "settings-pomo-short-break",
               desc: "settings-pomo-short-break-desc",
-              control: { type: "number", min: 1 },
+              control: { type: "number", min: 1, step: 1 },
+              validate: value => Number.isSafeInteger(value) && value >= 1,
+              validationMessage: t("range-minimum").replace("{min}", "1"),
               path: "pomodoro.shortBreak"
             });
 
             fieldsFor(timeContentEl, this.access).field({
               name: "settings-pomo-long-break",
               desc: "settings-pomo-long-break-desc",
-              control: { type: "number", min: 1 },
+              control: { type: "number", min: 1, step: 1 },
+              validate: value => Number.isSafeInteger(value) && value >= 1,
+              validationMessage: t("range-minimum").replace("{min}", "1"),
               path: "pomodoro.longBreak"
             });
 
             fieldsFor(timeContentEl, this.access).field({
               name: "settings-pomo-long-break-interval",
               desc: "settings-pomo-long-break-interval-desc",
-              control: { type: "number", min: 1 },
+              control: { type: "number", min: 1, step: 1 },
+              validate: value => Number.isSafeInteger(value) && value >= 1,
+              validationMessage: t("range-minimum").replace("{min}", "1"),
               path: "pomodoro.longBreakInterval"
             });
 
             fieldsFor(timeContentEl, this.access).field({
               name: "settings-pomo-auto-cycles",
               desc: "settings-pomo-auto-cycles-desc",
-              control: { type: "number", min: 0 },
+              control: { type: "number", min: 0, step: 1 },
+              validate: value => Number.isSafeInteger(value) && value >= 0,
+              validationMessage: t("range-minimum").replace("{min}", "0"),
               path: "pomodoro.autoCycles"
             });
 
