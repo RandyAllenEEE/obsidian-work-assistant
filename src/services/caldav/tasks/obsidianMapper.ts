@@ -45,7 +45,7 @@ export class ObsidianMapper {
     // Remove [id::xxx] (backwards compat for tasks indexed before migration)
     cleaned = cleaned.replace(/\[id::[^\]]+\]/g, '');
     // Remove hashtags (but not # followed by numbers like #42)
-    cleaned = cleaned.replace(/#[a-zA-Z][\w-]*/g, '');
+    cleaned = cleaned.replace(/(^|\s)#(?!\d+(?=\s|$))[-\p{L}\p{N}_/]+(?=$|[\s,.!?;，。！？；])/gu, '$1');
     // Clean up extra whitespace
     cleaned = cleaned.replace(/\s+/g, ' ').trim();
 
@@ -53,7 +53,7 @@ export class ObsidianMapper {
   }
 
   private cleanTags(tags: string[]): string[] {
-    return tags.map(tag => tag.replace(/^#/, ''));
+    return tags.map(tag => tag.replace(/^#/, '')).filter(tag => !/^\d+$/.test(tag));
   }
 
   private mapStatus(task: ObsidianTask): TaskStatus {
@@ -65,13 +65,10 @@ export class ObsidianMapper {
   }
 
   private mapPriority(priority: string): TaskPriority {
+    // Obsidian Tasks Priority enum, not the numeric iCalendar PRIORITY field.
     const map: Record<string, TaskPriority> = {
-      '1': 'highest',
-      '2': 'high',
-      '3': 'medium',
-      '4': 'medium',
-      '5': 'low',
-      '6': 'lowest',
+      '0': 'highest', '1': 'high', '2': 'medium',
+      '3': 'none', '4': 'low', '5': 'lowest',
     };
     return map[priority] || 'none';
   }

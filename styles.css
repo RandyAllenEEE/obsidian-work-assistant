@@ -275,3 +275,17 @@ button.work-inline-button {
   text-align: inherit;
   white-space: normal;
 }
+
+.wa-weather-source,
+.wa-weather-status {
+  font-size: var(--font-ui-smaller);
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+  margin: 4px 8px;
+  user-select: text;
+}
+.wa-weather-status { color: var(--text-warning); }
+.warning-banner details { flex: 1; overflow-wrap: anywhere; }
+.warning-banner summary { cursor: pointer; }
+.warning-banner details div { margin-top: 6px; white-space: pre-wrap; user-select: text; }
+.task-action button.work-inline-button { white-space: normal; text-align: start; justify-content: flex-start; }

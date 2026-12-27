@@ -74,6 +74,22 @@ describe("CalendarView subscriptions", () => {
     settingsSubscribeSpy.mockClear();
   });
 
+  test("100 consecutive edits trigger one immediate and one trailing render", () => {
+    jest.useFakeTimers();
+    try {
+      const callback = CalendarView.prototype["requestCalendarTick"];
+      const tick = jest.fn();
+      const view = { calendar: { tick }, lastRefreshAt: 0 };
+      Object.assign(global, { window: global });
+      for (let i = 0; i < 100; i++) callback.call(view);
+      expect(tick).toHaveBeenCalledTimes(1);
+      jest.advanceTimersByTime(2000);
+      expect(tick).toHaveBeenCalledTimes(2);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
   test("onClose unsubscribes settings listener", async () => {
     const app = {
       workspace: {

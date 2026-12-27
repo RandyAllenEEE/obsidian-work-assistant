@@ -34,8 +34,7 @@ export function partition(
 }
 
 /**
- * Lookup the dateUID for a given file. It compares the filename
- * to the daily and weekly note formats to find a match.
+ * Look up the daily note UID. Weekly selection uses the ISO cache index.
  *
  * @param file
  */
@@ -45,40 +44,13 @@ export function getDateUIDFromFile(file: TFile | null): string {
   }
 
   // TODO: I'm not checking the path!
-  let date = getDateFromFile(file, "day");
+  const date = getDateFromFile(file, "day");
   if (date) {
     return getDateUID(date, "day");
   }
 
-  date = getDateFromFile(file, "week");
-  if (date) {
-    return getDateUID(date, "week");
-  }
+  // Weekly selection comes from the ISO index in CalendarView.
   return null;
 }
 
-/**
- * 统一的字数计算函数，与 WordCountStats 中的算法一致
- * 支持多语言：英文（按单词计）、中文/日文（按字符计）
- * 
- * @param text 要计算的文本
- * @returns 字数
- */
-export function getWordCount(text: string): number {
-  let words = 0;
-  const matches = text.match(
-    /[a-zA-Z0-9_\u0392-\u03c9\u00c0-\u00ff\u0600-\u06ff]+|[\u4e00-\u9fff\u3400-\u4dbf\uf900-\ufaff\u3040-\u309f\uac00-\ud7af]+/gm
-  );
-
-  if (matches) {
-    for (let i = 0; i < matches.length; i++) {
-      // CJK文字判定：如果是CJK字符，按字符数计；否则按单词数计
-      if (matches[i].charCodeAt(0) > 19968) {
-        words += matches[i].length;
-      } else {
-        words += 1;
-      }
-    }
-  }
-  return words;
-}
+export { countWords as getWordCount } from "../wordCount";

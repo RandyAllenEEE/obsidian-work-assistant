@@ -88,6 +88,9 @@ export function getDateInput(
   format: string,
   granularity: Granularity
 ): string {
+  if (granularity === "week") {
+    return pathWithoutExtension(file).split("/").slice(-format.split("/").length).join("/");
+  }
   // pseudo-intelligently find files when the format is YYYY/MM/DD for example
   if (validateFormatComplexity(format, granularity) === "fragile-basename") {
     const fileName = pathWithoutExtension(file);

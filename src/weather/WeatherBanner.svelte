@@ -1,9 +1,11 @@
 <script lang="ts">
+  import { actionButton } from "../ui/nativeControls";
   import { onMount } from "svelte";
+  import { getLanguage, t } from "../i18n";
+  import { cityTomorrow } from "./forecast";
 
   import type {
     QWeatherService,
-    WeatherData,
     HourlyForecast,
     DailyForecast,
   } from "./QWeatherService";
@@ -12,57 +14,45 @@
 
   export let weatherService: QWeatherService;
 
-  let loading = false;
-
-  $: weatherCache = $pluginCache.weather;
+  let now = Date.now();
+  $: weatherCache = $pluginCache.weather?.locationName?.trim() === $settings.assistant.weather.city?.trim()
+    ? $pluginCache.weather : undefined;
   $: current = weatherCache?.weatherData;
   $: hourlyRaw = weatherCache?.hourlyData || [];
   $: dailyRaw = weatherCache?.dailyData || [];
-  // Simple language check based on moment locale which Obsidian manages
-  $: isChinese = window.moment.locale().toLowerCase().startsWith("zh");
-
-  // Filter Hourly: Show from current hour onwards
-  $: hourlyFiltered = hourlyRaw.filter((h: HourlyForecast) => {
-    const hTime = window.moment(h.fxTime);
-    const now = window.moment();
-    return hTime.isSameOrAfter(now, "hour");
-  });
+  $: zone = weatherCache?.timeZone || "UTC";
+  $: cityClock = new Intl.DateTimeFormat("en-GB", { timeZone: zone, hour: "2-digit", minute: "2-digit" });
+  $: lastUpdate = Math.min(...[weatherCache?.lastWeatherFetch, weatherCache?.lastHourlyFetch,
+    weatherCache?.lastDailyFetch].filter(Boolean));
+  $: errors = [weatherCache?.failures?.current, weatherCache?.failures?.hourly, weatherCache?.failures?.daily].filter(Boolean);
+  $: sources = [...new Set([...(weatherCache?.attributions?.current || []),
+    ...(weatherCache?.attributions?.hourly || []), ...(weatherCache?.attributions?.daily || [])])];
+  $: hourlyFiltered = hourlyRaw.filter((h: HourlyForecast) => Date.parse(h.fxTime) > now);
 
   // Combine Current + Hourly
-  $: displayList = current
-    ? [
-        {
-          type: "now",
-          time: isChinese ? "当前" : "Now",
-          temp: current.temp,
-          icon: current.icon,
-          text: current.text,
-          isHighligt: true,
-        },
-        ...hourlyFiltered.map((h: HourlyForecast) => ({
-          type: "hourly",
-          time: window.moment(h.fxTime).format("HH:mm"),
-          temp: h.temp,
-          icon: h.icon,
-          text: h.text, // Ensure interface has text
-          isHighligt: false,
-        })),
-      ]
-    : [];
+  $: displayList = [
+    ...(current ? [{
+      time: t("weather-now"), temp: current.temp, icon: current.icon, text: current.text, isCurrent: true,
+    }] : []),
+    ...hourlyFiltered.map((h: HourlyForecast) => ({
+      time: cityClock.format(new Date(h.fxTime)), temp: h.temp, icon: h.icon, text: h.text, isCurrent: false,
+    })),
+  ];
 
   // Get Tomorrow's Forecast
-  $: tomorrow = dailyRaw.find((d: DailyForecast) => {
-    // Find the entry that matches tomorrow roughly
-    if (!d.fxDate) return false;
-    return window.moment(d.fxDate).isSame(window.moment().add(1, "d"), "day");
-  });
+  $: tomorrowDate = cityTomorrow(now, zone);
+  $: tomorrow = weatherCache?.timeZone && dailyRaw.find((d: DailyForecast) => d.fxDate === tomorrowDate);
 
   let visible = true; // Default true, update on mount
   let bannerEl: HTMLElement;
   let mounted = false;
-  let lastCity = $settings.assistant.weather.city;
+  function weatherContext(weather: typeof $settings.assistant.weather, locale: string) {
+    return JSON.stringify([weather.city, weather.warnings, weather.tokenSecretId, weather.hostSecretId, locale, getLanguage()]);
+  }
+  let lastContext = weatherContext($settings.assistant.weather, $settings.localeOverride);
 
-  export async function refresh() {
+  let pending = 0;
+  export async function refresh(force = false) {
     if (!weatherService) return;
     if (
       !$settings.assistant.weather.enabled ||
@@ -70,11 +60,14 @@
     )
       return;
     // Only fetch if visible
-    if (!visible) return;
-
-    loading = true;
-    await weatherService.getWeather(false);
-    loading = false;
+    if (!visible && !force) return;
+    pending++;
+    try {
+      await weatherService.getWeather(force);
+      now = Date.now();
+    } finally {
+      pending--;
+    }
   }
 
   function getIconSvg(code: string): string {
@@ -100,6 +93,7 @@
 
   onMount(() => {
     mounted = true;
+    const clock = window.setInterval(() => now = Date.now(), 60_000);
     // Visibility Observer
     const observer = new IntersectionObserver((entries) => {
       const isVisible = entries[0].isIntersecting;
@@ -118,6 +112,7 @@
 
     return () => {
       mounted = false;
+      window.clearInterval(clock);
       observer.disconnect();
       if (refreshTimer) clearInterval(refreshTimer);
     };
@@ -128,28 +123,31 @@
   // React to settings changes for interval
   $: if ($settings.assistant.weather.refreshInterval) {
     if (refreshTimer) clearInterval(refreshTimer);
-    const intervalMs =
-      ($settings.assistant.weather.refreshInterval || 60) * 60 * 1000;
+    const intervalMs = Math.min($settings.assistant.weather.refreshInterval || 60,
+      ($settings.assistant.weather.dailyRefreshInterval || 4) * 60) * 60_000;
     refreshTimer = window.setInterval(() => {
       refresh();
     }, intervalMs);
   }
 
-  $: if (mounted && $settings.assistant.weather.city !== lastCity) {
-    lastCity = $settings.assistant.weather.city;
+  $: context = weatherContext($settings.assistant.weather, $settings.localeOverride);
+  $: if (mounted && context !== lastContext) {
+    lastContext = context;
+    visible = true;
     refresh();
   }
 </script>
 
-{#if $settings.assistant.weather.enabled && current}
-  <div class="weather-banner compact" bind:this={bannerEl}>
+<div bind:this={bannerEl}>
+{#if $settings.assistant.weather.enabled && (displayList.length || tomorrow)}
+  <div class="weather-banner compact">
     <!-- Left: Horizontal Scroll (Now + Hourly) -->
     <div class="weather-scroll-area">
       {#each displayList as item}
-        <div class="weather-item {item.isHighligt ? 'is-current' : ''}">
+        <div class="weather-item {item.isCurrent ? 'is-current' : ''}">
           <span class="w-time">{item.time}</span>
           <div class="w-icon" use:renderIcon={item.icon}></div>
-          <span class="w-temp">{item.temp}°</span>
+          <span class="w-temp">{item.temp}°C</span>
           <span class="w-text" title={item.text}>{item.text}</span>
         </div>
       {/each}
@@ -159,7 +157,7 @@
     {#if tomorrow}
       <div class="weather-side-compact">
         <div class="side-city" title={$settings.assistant.weather.city}>
-          {$settings.assistant.weather.city}
+          {t("weather-tomorrow")} · {$settings.assistant.weather.city}
         </div>
         <div class="side-content">
           <div class="side-icon-sm" bind:this={tomorrowIconEl}></div>
@@ -176,8 +174,29 @@
     {/if}
   </div>
 {/if}
+{#if errors.length}
+  <div class="wa-weather-status" role="status">
+    {errors.includes("429") ? t("weather-limited") : current ? t("weather-stale") : t("weather-unavailable")}
+  </div>
+{/if}
+{#if displayList.length || tomorrow}
+  <div class="wa-weather-source">
+    {weatherCache.locationName} · {t("weather-source")}
+    {#if Number.isFinite(lastUpdate)} · {t("weather-last-update")} {new Intl.DateTimeFormat(getLanguage(), { timeZone: zone, month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }).format(lastUpdate)}{/if}
+    {#each sources as source}<div>{source}</div>{/each}
+  </div>
+{/if}
+
+{#if $settings.assistant.weather.city?.trim()}
+  <span class="wa-weather-refresh" use:actionButton={{
+      label: t("weather-refresh"), tooltip: t("weather-refresh"), icon: "refresh-cw",
+      disabled: pending > 0, click: () => refresh(true)
+  }}></span>
+{/if}
+</div>
 
 <style>
+  .wa-weather-refresh { display: block; width: 24px; margin: 4px 8px 0 auto; color: var(--text-muted); }
   .weather-banner.compact {
     margin-top: 12px;
     background-color: var(--background-secondary);

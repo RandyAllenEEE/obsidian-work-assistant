@@ -1,3 +1,4 @@
+import { countWords, legacyWordCount } from "./wordCount";
 import { MarkdownView, Notice, debounce, TFile, TFolder, Component } from 'obsidian';
 import type { Debouncer, App, TAbstractFile } from 'obsidian';
 import type { Moment } from "moment";
@@ -139,6 +140,8 @@ export default class WordCountStats extends Component {
 		}
 
 		this.latestNonceByPath.delete(filepath);
+		const text = this.pendingWorkerContentsByPath.get(filepath);
+		if (text !== undefined) this.migrateBaseline(filepath, text, count);
 		this.pendingWorkerContentsByPath.delete(filepath);
 		this.wordCountCache.set(filepath, {
 			contentHash: hash,
@@ -360,7 +363,9 @@ export default class WordCountStats extends Component {
 		}
 
 		for (const [candidate, contents] of latestContents) {
-			this.updateStoreImmediate(candidate, this.countWords(contents), true);
+			const count = this.countWords(contents);
+			this.migrateBaseline(candidate, contents, count);
+			this.updateStoreImmediate(candidate, count, true);
 		}
 	}
 
@@ -539,12 +544,13 @@ export default class WordCountStats extends Component {
 		if (activeFile && activeFile.extension === 'md' && !this.isStatsFile(activeFile.path) && !this.shouldIgnoreFile(activeFile.path)) {
 			// Check if already has today's record (use normalized path)
 			const normalizedPath = normalizePathForStorage(activeFile.path);
-			if (!Object.prototype.hasOwnProperty.call(this.settings.todaysWordCount, normalizedPath)) {
+			if (!this.settings.todaysWordCount[normalizedPath] || this.settings.todaysWordCount[normalizedPath].legacy) {
 				// Immediately read file content and initialize
 				try {
 					const contents = await this.app.vault.read(activeFile);
 					const count = this.countWords(contents);
 
+					this.migrateBaseline(activeFile.path, contents, count);
 					// Immediately update store (without debounce)
 					this.updateStoreImmediate(activeFile.path, count, allowDuringDayTransition);
 				} catch (error) {
@@ -703,6 +709,7 @@ export default class WordCountStats extends Component {
 		const hash = this.computeHash(text);
 		const count = this.countWords(text);
 
+		this.migrateBaseline(filepath, text, count);
 		// Simulate worker message handling
 		this.wordCountCache.set(filepath, {
 			contentHash: hash,
@@ -724,25 +731,17 @@ export default class WordCountStats extends Component {
 	}
 
 	private countWords(text: string): number {
-		// Use the same algorithm as in ui/utils.ts to ensure consistency
-		let words = 0;
-		const matches = text.match(
-			/[a-zA-Z0-9_\u0392-\u03c9\u00c0-\u00ff\u0600-\u06ff]+|[\u4e00-\u9fff\u3400-\u4dbf\uf900-\ufaff\u3040-\u309f\uac00-\ud7af]+/gm
-		);
+		return countWords(text);
+	}
 
-		if (matches) {
-			for (let i = 0; i < matches.length; i++) {
-				// CJK字符判定：字符编码 > 19968 (0x4e00)
-				if (matches[i].charCodeAt(0) > 19968) {
-					// CJK (中日韩)：按字符数计
-					words += matches[i].length;
-				} else {
-					// 英文/数字等：按单词数计
-					words += 1;
-				}
-			}
-		}
-		return words;
+	private migrateBaseline(path: string, text: string, count: number): void {
+		const existing = this.settings.todaysWordCount[normalizePathForStorage(path)];
+		if (!existing?.legacy) return;
+		const correction = count - legacyWordCount(text);
+		existing.initial += correction;
+		existing.current += correction;
+		delete existing.legacy;
+		this.markDirty();
 	}
 
 	updateDate(): void {
@@ -893,6 +892,7 @@ export default class WordCountStats extends Component {
 
 		const count = this.countWords(contents);
 		const normalizedPath = normalizePathForStorage(activeFile.path);
+		this.migrateBaseline(activeFile.path, contents, count);
 		const existing = this.settings.todaysWordCount[normalizedPath];
 		if (!existing) {
 			this.updateStoreImmediate(activeFile.path, count, true);
@@ -983,7 +983,7 @@ export default class WordCountStats extends Component {
 	getWeeklyWordCount(date: Moment): number {
 		// Clone to avoid modifying the original date
 		// Start from the beginning of the week
-		const startOfWeek = date.clone().startOf('week');
+		const startOfWeek = date.clone().startOf("isoWeek");
 		let total = 0;
 
 		// Iterate through 7 days
@@ -998,7 +998,7 @@ export default class WordCountStats extends Component {
 	}
 
 	getWeeklyPomoCount(date: Moment): number {
-		const startOfWeek = date.clone().startOf('week');
+		const startOfWeek = date.clone().startOf("isoWeek");
 		let total = 0;
 
 		for (let i = 0; i < 7; i++) {

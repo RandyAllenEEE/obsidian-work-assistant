@@ -33,25 +33,7 @@ export function isMetaPressed(e: MouseEvent | KeyboardEvent): boolean {
 }
 
 function getDaysOfWeek(): string[] {
-  const { moment } = window;
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  let weekStart = (moment.localeData() as any)._week.dow;
-  const daysOfWeek = [
-    "sunday",
-    "monday",
-    "tuesday",
-    "wednesday",
-    "thursday",
-    "friday",
-    "saturday",
-  ];
-
-  while (weekStart) {
-    const day = daysOfWeek.shift();
-    if (day) daysOfWeek.push(day);
-    weekStart--;
-  }
-  return daysOfWeek;
+  return ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"];
 }
 
 export function getDayOfWeekNumericalValue(dayOfWeekName: string): number {
@@ -116,20 +98,11 @@ function resolveTemplateDate(baseDate: Moment, selector?: string): Moment | null
 }
 
 function resolveIsoWeekday(baseDate: Moment, weekday: string): Moment {
-  const weekdays = [
-    "monday",
-    "tuesday",
-    "wednesday",
-    "thursday",
-    "friday",
-    "saturday",
-    "sunday",
-  ];
-  return baseDate.clone().startOf("isoWeek").add(weekdays.indexOf(weekday), "day");
+  return baseDate.clone().startOf("isoWeek").add(getDayOfWeekNumericalValue(weekday), "day");
 }
 
 function renderDate(date: Moment, fallback: string, momentFormat?: string): string {
-  return momentFormat ? date.format(momentFormat.substring(1).trim()) : fallback;
+  return momentFormat ? date.format(isoWeekFormat(momentFormat.substring(1).trim())) : fallback;
 }
 
 /** A creation must use the same destination before and after the confirmation. */
@@ -137,7 +110,7 @@ export function capturePeriodicNote(settings: ISettings, granularity: Granularit
   options: ISettings; day: Moment; destination: string;
 } {
   const options = structuredClone(settings);
-  const day = date.clone();
+  const day = granularity === "week" ? date.clone().startOf("isoWeek") : date.clone();
   const destination = resolvePeriodicNotePath(options, granularity, day, { extension: true });
   return { options, day, destination };
 }
@@ -151,7 +124,7 @@ export function resolvePeriodicNotePath(
   const config = getConfig(settings, granularity);
   const format = getFormat(settings, granularity);
   const directory = config.folder === "/" ? "" : config.folder ?? "";
-  const filename = date.format(format);
+  const filename = (granularity === "week" ? date.clone().startOf("isoWeek") : date).format(format);
   const filenameWithExt = options.extension && !filename.endsWith(".md")
     ? `${filename}.md`
     : filename;
@@ -204,7 +177,7 @@ export function applyTemplateTransformations(
     templateContents = templateContents.replace(
       /{{\s*(sunday|monday|tuesday|wednesday|thursday|friday|saturday)\s*:(.*?)}}/gi,
       (_, dayOfWeek, momentFormat) => {
-        return resolveIsoWeekday(date, dayOfWeek.toLowerCase()).format(momentFormat.trim());
+        return resolveIsoWeekday(date, dayOfWeek.toLowerCase()).format(isoWeekFormat(momentFormat.trim()));
       }
     );
   }
@@ -312,14 +285,21 @@ export function applyTemplateTransformations(
   return templateContents;
 }
 
+// Convert only unescaped locale week tokens. Literal directory names and
+// custom prefixes such as [week] and two-digit year widths stay intact.
+export function isoWeekFormat(format: string): string {
+  const tokens = removeEscapedCharacters(format);
+  const weekOnly = /[wW]/.test(tokens) && !/[MDd]/.test(tokens);
+  return format.replace(/\[[^\]]*\]|\\.|YYYY|YY|gggg|gg|ww|w/g, token => {
+    if (weekOnly && /^Y+$/.test(token)) return "G".repeat(token.length);
+    return /^[gw]+$/.test(token) ? token.toUpperCase() : token;
+  });
+}
+
 export function getFormat(settings: ISettings | PeriodicConfig, granularity?: Granularity): string {
-  // If granularity provided, assume first arg is ISettings
-  if (granularity && 'periodicNotes' in settings) {
-    return (settings as ISettings).periodicNotes[granularity]?.format || DEFAULT_FORMAT[granularity];
-  }
-  // Otherwise assume it is PeriodicConfig
-  const config = settings as PeriodicConfig;
-  return config.format || (granularity ? DEFAULT_FORMAT[granularity] : "");
+  const config = "periodicNotes" in settings && granularity ? settings.periodicNotes[granularity] : settings as PeriodicConfig;
+  const format = config?.format || (granularity ? DEFAULT_FORMAT[granularity] : "");
+  return granularity === "week" ? isoWeekFormat(format) : format;
 }
 
 /**
@@ -331,12 +311,12 @@ export function getPossibleFormats(
   settings: ISettings,
   granularity: Granularity
 ): string[] {
-  const format = settings.periodicNotes[granularity]?.format;
-  if (!format) return [DEFAULT_FORMAT[granularity]];
+  const format = getFormat(settings, granularity);
 
   const partialFormatExp = /[^/]*$/.exec(format);
   if (partialFormatExp) {
     const partialFormat = partialFormatExp[0];
+    if (partialFormat === format || (granularity === "week" && !/GG|YY/.test(partialFormat.replace(/\[[^\]]*\]/g, "")))) return [format];
     return [format, partialFormat];
   }
   return [format];
@@ -358,7 +338,8 @@ export async function applyPeriodicTemplateToFile(
   file: TFile,
   settings: ISettings,
   metadata: PeriodicNoteCachedMetadata,
-  templateOptions: Omit<TemplateReadOptions, "granularity"> = {}
+  templateOptions: Omit<TemplateReadOptions, "granularity"> = {},
+  canFill: () => boolean = () => true
 ): Promise<void> {
   const format = getFormat(settings, metadata.granularity);
   const templateContents = await getTemplateContents(
@@ -378,7 +359,7 @@ export async function applyPeriodicTemplateToFile(
     { settings }
   );
   await app.vault.process(file, (currentContents) =>
-    currentContents.length === 0 ? renderedContents : currentContents
+    currentContents.length === 0 && canFill() ? renderedContents : currentContents
   );
 }
 
@@ -551,8 +532,8 @@ async function ensureFolderExists(app: App, path: string): Promise<void> {
 
 export function getRelativeDate(granularity: Granularity, date: Moment): string {
   if (granularity == "week") {
-    const thisWeek = window.moment().startOf(granularity);
-    const fromNow = window.moment(date).diff(thisWeek, "week");
+    const thisWeek = window.moment().startOf("isoWeek");
+    const fromNow = window.moment(date).startOf("isoWeek").diff(thisWeek, "week");
     if (fromNow === 0) {
       return t("relative-this-week");
     } else if (fromNow === -1) {

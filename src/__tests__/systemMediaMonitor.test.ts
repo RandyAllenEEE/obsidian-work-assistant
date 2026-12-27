@@ -115,6 +115,17 @@ describe("SystemMediaMonitor process buffer", () => {
     expect(monitor.bridgePath).toBe("E:/vault/.custom/plugins/existing-install/bin/SMTCBridge.exe");
   });
 
+  test("stopping or clearing playback cancels a pending cache write", () => {
+    const monitor = createMonitor();
+    monitor.debouncedSave = Object.assign(jest.fn(), { cancel: jest.fn() });
+    monitor.applyPayload('{"Title":"Old track"}');
+    monitor.applyPayload("null");
+    expect(monitor.debouncedSave.cancel).toHaveBeenCalledTimes(1);
+    expect(monitor.cacheManager.updateMedia).toHaveBeenCalledWith({ lastUpdate: expect.any(Number) });
+    monitor.stopMonitoring();
+    expect(monitor.debouncedSave.cancel).toHaveBeenCalledTimes(2);
+  });
+
   test("processBuffer parses JSON payload and updates store", () => {
     const monitor = createMonitor();
     monitor.buffer = 'noiseJSON_START{"Title":"Song","Artist":"A"}JSON_ENDtail';

@@ -1,7 +1,7 @@
 import type { Moment } from "moment";
 import { parseFrontMatterTags, TFile } from "obsidian";
 import type { ICalendarSource, IDayMetadata } from "../../calendar-ui/types";
-import { getDailyNote, getWeeklyNote } from "obsidian-daily-notes-interface";
+import { getDailyNote } from "obsidian-daily-notes-interface";
 import { get } from "svelte/store";
 
 import { partition } from "src/ui/utils";
@@ -56,7 +56,7 @@ export const customTagsSource: ICalendarSource = {
     };
   },
   getWeeklyMetadata: async (date: Moment): Promise<IDayMetadata> => {
-    const file = getWeeklyNote(date, get(weeklyNotes));
+    const file = get(weeklyNotes)[date.format("GGGG-[W]WW")];
     return {
       dataAttributes: getFormattedTagAttributes(file),
       dots: [],

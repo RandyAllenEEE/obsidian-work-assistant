@@ -41,7 +41,7 @@
 
   function generateWeekdays(_today: Moment, selectedDate: Moment) {
     let days: Moment[] = [];
-    let startOfWeek = selectedDate.clone().startOf("week");
+    let startOfWeek = selectedDate.clone().startOf("isoWeek");
     let dayIter = startOfWeek.clone();
     for (let i = 0; i < 7; i++) {
       days.push(dayIter.clone());

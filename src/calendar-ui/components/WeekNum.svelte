@@ -1,7 +1,6 @@
 <script lang="ts">
   import { actionButton } from "src/ui/nativeControls";
   import type { Moment } from "moment";
-  import { getDateUID } from "obsidian-daily-notes-interface";
 
   import Dot from "./Dot.svelte";
   import MetadataResolver from "./MetadataResolver.svelte";
@@ -33,8 +32,10 @@
   <MetadataResolver {metadata} let:metadata>
     <div
       class={`week-num ${metadata.classes.join(" ")}`}
-      class:active={selectedId === getDateUID(days[0], "week")}
-      use:actionButton={{ click: e => onClick?.(startOfWeek, isMetaPressed(e)) }}
+      class:active={selectedId === days[0].format("GGGG-[W]WW")}
+      use:actionButton={{
+        tooltip: [startOfWeek.format("GGGG-[W]WW"), startOfWeek.format("YYYY-MM-DD") + " – " + days[6].format("YYYY-MM-DD"), metadata.dataAttributes?.["aria-label"]].filter(Boolean).join("\n"),
+        click: e => onClick?.(startOfWeek, isMetaPressed(e)) }}
       role="group"
       on:contextmenu={onContextMenu && ((e) => onContextMenu(days[0], e))}
       on:pointerover={onHover &&

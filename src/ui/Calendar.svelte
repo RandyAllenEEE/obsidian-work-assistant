@@ -1,15 +1,11 @@
 <script lang="ts">
   import type { Moment } from "moment";
-  import {
-    Calendar as CalendarBase,
-    configureGlobalMomentLocale,
-  } from "../calendar-ui";
+  import { Calendar as CalendarBase } from "../calendar-ui";
   import type { ICalendarSource } from "../calendar-ui";
   import { onDestroy } from "svelte";
   import type { Locale } from "moment";
 
-  import type { ISettings } from "src/settings";
-  import { dailyNotes, settings, weeklyNotes } from "./stores";
+  import { activeFile, settings } from "./stores";
   import WeatherBanner from "../weather/WeatherBanner.svelte";
   import WeatherWarningBanner from "../weather/WeatherWarningBanner.svelte";
   import FlipClock from "./FlipClock.svelte";
@@ -19,10 +15,6 @@
 
   export let today: Moment = window.moment();
   export let localeData: Locale = today.localeData();
-
-  $: if (!today) {
-    today = getToday($settings);
-  }
 
   export let displayedMonth: Moment = undefined;
   export let weatherService: QWeatherService = undefined;
@@ -81,19 +73,6 @@
     return order;
   }
 
-  function getToday(settings: ISettings) {
-    const localeOverride =
-      settings.localeOverride === "system-default"
-        ? null
-        : settings.localeOverride;
-    configureGlobalMomentLocale(
-      localeOverride,
-      settings.assistant.calendar.weekStart,
-    );
-    dailyNotes.reindex();
-    weeklyNotes.reindex();
-    return window.moment();
-  }
 
   // 1 minute heartbeat to keep `today` reflecting the current day
   let heartbeat = setInterval(() => {
@@ -119,7 +98,8 @@
       {#if $settings.assistant.calendar.enabled}
         <CalendarBase
           {sources}
-          {today}
+          selectedId={$activeFile}
+          today={$settings.localeOverride === "system-default" ? today : today.clone().locale($settings.localeOverride)}
           {onHoverDay}
           {onHoverWeek}
           {onContextMenuDay}
@@ -127,7 +107,7 @@
           {onClickDay}
           {onClickWeek}
           bind:displayedMonth
-          localeData={localeData || today.localeData()}
+          localeData={$settings.localeOverride === "system-default" ? localeData : today.clone().locale($settings.localeOverride).localeData()}
           {showWeekNums}
           {onClickMonth}
           {onClickYear}
@@ -147,7 +127,9 @@
     {:else if widget === "weather"}
       {#if $settings.assistant.weather.enabled}
         <div class="weather-container">
-          <WeatherWarningBanner {weatherService} />
+          {#if $settings.assistant.weather.warnings}
+            <WeatherWarningBanner {weatherService} />
+          {/if}
           <WeatherBanner {weatherService} />
         </div>
       {/if}

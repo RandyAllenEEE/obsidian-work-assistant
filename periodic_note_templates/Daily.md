@@ -2,7 +2,7 @@
 daily_created: {{date:YYYY-MM-DD}}
 daily_year: {{date:YYYY}}
 daily_month: "{{date:MM}}"
-daily_week: {{date:gggg-[W]ww}}
+daily_week: {{date:GGGG-[W]WW}}
 daily_day: "{{date:DD}}"
 daily_weekday: {{date:dddd}}
 tags:

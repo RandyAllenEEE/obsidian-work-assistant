@@ -18,7 +18,7 @@ import type PeriodicNotesPlugin from "../main";
 import { getLooselyMatchedDate } from "./parser";
 import { getDateInput } from "./settings/validation";
 import { granularities, type Granularity, type PeriodicNotesConfig } from "./types";
-import { applyPeriodicTemplateToFile, getPossibleFormats } from "./utils";
+import { applyPeriodicTemplateToFile, getFormat, getPossibleFormats } from "./utils";
 
 export type MatchType = "filename" | "frontmatter" | "date-prefixed";
 
@@ -60,6 +60,8 @@ export class PeriodicNotesCache extends Component {
   public cachedFiles: Map<string, PeriodicNoteCachedMetadata>;
   // Map granularity-timestamp to metadata for O(1) lookup
   private dateIndex: Map<string, PeriodicNoteCachedMetadata>;
+  private readonly mismatchedWeeks = new Map<string, string[]>();
+  private readonly weekPaths = new Map<string, Set<string>>();
   private deferredTimer: number | null = null;
   private unloaded = false;
   private scanGeneration = 0;
@@ -97,18 +99,43 @@ export class PeriodicNotesCache extends Component {
     }
     this.cachedFiles.clear();
     this.dateIndex.clear();
+    this.weekPaths.clear();
+    this.mismatchedWeeks.clear();
   }
 
   public reset(): void {
     console.info("[Work Assistant] reseting cache");
     this.cachedFiles.clear();
     this.dateIndex.clear();
+    this.weekPaths.clear();
+    this.mismatchedWeeks.clear();
     this.triggerResolve();
     this.initialize();
   }
 
   private getIndexKey(granularity: Granularity, date: Moment): string {
-    return `${granularity}-${date.clone().startOf(granularity).valueOf()}`;
+    return `${granularity}-${date.clone().startOf(granularity === "week" ? "isoWeek" : granularity).valueOf()}`;
+  }
+
+  private index(meta: PeriodicNoteCachedMetadata): void {
+    const key = this.getIndexKey(meta.granularity, meta.date);
+    if (meta.granularity === "week") {
+      const paths = this.weekPaths.get(key) ?? new Set<string>();
+      paths.add(meta.filePath);
+      this.weekPaths.set(key, paths);
+      if (paths.size > 1) {
+        this.dateIndex.delete(key);
+        return;
+      }
+    }
+    if (meta.matchData.exact || !this.dateIndex.has(key)) this.dateIndex.set(key, meta);
+  }
+
+  public hasWeekConflict(date: Moment): boolean {
+    const key = this.getIndexKey("week", date);
+    if ((this.weekPaths.get(key)?.size ?? 0) > 1) return true;
+    for (const keys of this.mismatchedWeeks.values()) if (keys.includes(key)) return true;
+    return false;
   }
 
   public initialize(lazy = true): void {
@@ -133,8 +160,19 @@ export class PeriodicNotesCache extends Component {
     const currentMonth = today.format("YYYY-MM");
 
     // We want to prioritize files that look like they belong to this month or nearby
+    const week = this.plugin.options.periodicNotes.week;
+    const nearbyWeeks = new Set<string>();
+    if (week?.enabled) {
+      const format = getFormat(this.plugin.options, "week").split("/").pop();
+      for (const offset of [-1, 0, 1]) {
+        nearbyWeeks.add(today.clone().startOf("isoWeek").add(offset, "week").format(format));
+      }
+    }
     const priorityFiles = this.app.vault.getMarkdownFiles().filter(file => {
       // Check path segments (not substring) to avoid false matches like "2024-04-15" matching "2024-04"
+      // Pick up week filenames even in a vault-root configuration.
+      if (week?.enabled && this.isInFolder(file.path, week.folder ?? "") &&
+          (/W\d{1,2}$/i.test(file.basename) || nearbyWeeks.has(file.basename))) return true;
       const pathParts = file.path.split('/');
       return pathParts.some(part => part === currentMonth || part.startsWith(currentMonth + '-'));
     });
@@ -250,7 +288,7 @@ export class PeriodicNotesCache extends Component {
             },
           };
           this.cachedFiles.set(file.path, meta);
-          this.dateIndex.set(this.getIndexKey(granularity, date), meta);
+          this.index(meta);
           this.triggerResolve(granularity, file);
           return;
         }
@@ -258,6 +296,17 @@ export class PeriodicNotesCache extends Component {
     }
 
     const existing = this.cachedFiles.get(file.path);
+    if (existing?.granularity === "week" && existing.matchData.matchType === "filename") {
+      // Our bundled weekly template stores the Monday explicitly. An older
+      // locale-based filename may disagree with that Monday around New Year.
+      const monday = window.moment(cache.frontmatter?.daily_created, "YYYY-MM-DD", true);
+      const changed = this.mismatchedWeeks.delete(file.path);
+      if (cache.frontmatter?.daily_week && monday.isValid() && monday.isoWeekday() === 1
+          && !monday.isSame(existing.date, "isoWeek")) {
+        this.mismatchedWeeks.set(file.path, [monday, existing.date].map(d => this.getIndexKey("week", d)));
+        this.triggerResolve("week", file);
+      } else if (changed) this.triggerResolve("week", file);
+    }
     if (existing?.matchData.matchType === "frontmatter") {
       this.removeCachedFile(file.path);
       if (!this.resolve(file, "initialize")) {
@@ -296,6 +345,15 @@ export class PeriodicNotesCache extends Component {
     const indexKey = this.getIndexKey(existing.granularity, existing.date);
     if (this.dateIndex.get(indexKey)?.filePath === path) {
       this.dateIndex.delete(indexKey);
+    }
+    this.mismatchedWeeks.delete(path);
+    const paths = this.weekPaths.get(indexKey);
+    if (paths?.delete(path)) {
+      if (paths.size === 0) this.weekPaths.delete(indexKey);
+      else if (paths.size === 1) {
+        const remaining = this.cachedFiles.get([...paths][0]);
+        if (remaining) this.dateIndex.set(indexKey, remaining);
+      }
     }
     this.cachedFiles.delete(path);
     return existing;
@@ -371,14 +429,14 @@ export class PeriodicNotesCache extends Component {
         },
       };
       this.cachedFiles.set(file.path, metadata);
-      this.dateIndex.set(this.getIndexKey(granularity, date), metadata);
+      this.index(metadata);
       console.debug(`[Calendar] Resolved ${granularity} note: ${file.path} (date: ${metadata.canonicalDateStr})`);
 
-      if (reason === "create" && file.stat.size === 0) {
+      if (reason === "create" && file.stat.size === 0 && !(granularity === "week" && this.hasWeekConflict(date))) {
         void applyPeriodicTemplateToFile(this.app, file, this.plugin.options, metadata, {
           pluginDir: this.plugin.manifest.dir,
           pluginId: this.plugin.manifest.id,
-        }).catch((error) => {
+        }, () => granularity !== "week" || !this.hasWeekConflict(date)).catch((error) => {
           if (this.app.vault.getAbstractFileByPath(file.path) === file) {
             console.error(`[Work Assistant] Failed to apply periodic template to ${file.path}`, error);
           }
@@ -406,10 +464,7 @@ export class PeriodicNotesCache extends Component {
         },
       };
       this.cachedFiles.set(file.path, meta);
-      this.dateIndex.set(
-        this.getIndexKey(nonStrictDate.granularity, nonStrictDate.date),
-        meta
-      );
+      this.index(meta);
 
       this.triggerResolve(nonStrictDate.granularity, file);
       return true;
@@ -472,6 +527,7 @@ export class PeriodicNotesCache extends Component {
       date = dateOrGranularity as Moment;
     }
 
+    if (granularity === "week" && this.hasWeekConflict(date)) return null;
     const cacheData = this.dateIndex.get(this.getIndexKey(granularity, date));
     if (cacheData && cacheData.matchData.exact === true) {
       return this.app.vault.getAbstractFileByPath(cacheData.filePath) as TFile;
@@ -493,6 +549,7 @@ export class PeriodicNotesCache extends Component {
     targetDate: Moment,
     includeFinerGranularities = false
   ): PeriodicNoteCachedMetadata[] {
+    if (granularity === "week" && this.hasWeekConflict(targetDate) && !includeFinerGranularities) return [];
     if (!includeFinerGranularities) {
       const match = this.dateIndex.get(this.getIndexKey(granularity, targetDate));
       return match ? [match] : [];
@@ -506,7 +563,8 @@ export class PeriodicNotesCache extends Component {
       if (
         includeFinerGranularities &&
         compareGranularity(cacheData.granularity, granularity) <= 0 &&
-        cacheData.date.isSame(targetDate, granularity)
+        !(cacheData.granularity === "week" && this.hasWeekConflict(cacheData.date)) &&
+        cacheData.date.isSame(targetDate, granularity === "week" ? "isoWeek" : granularity)
       ) {
         matches.push(cacheData);
       }

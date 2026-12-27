@@ -6,6 +6,7 @@ import { normalizePathForStorage } from "../utils/path";
 export interface WordCount {
   initial: number;
   current: number;
+  legacy?: boolean;
 }
 
 export interface WordCountSnapshot {
@@ -28,6 +29,7 @@ interface NoteTableRow {
   countsByDate: Record<string, number>;
   initialCount: number;
   currentCount: number;
+  legacy?: boolean;
 }
 
 interface TableModel {
@@ -262,6 +264,7 @@ export class StatsMdStore {
 
     if (isFirstWriteForToday) {
       for (const row of this.model.noteRows.values()) {
+        delete row.legacy;
         row.initialCount = 0;
         row.currentCount = 0;
         row.countsByDate[today] = 0;
@@ -298,6 +301,7 @@ export class StatsMdStore {
         initialCount: wordCount.initial,
         currentCount: wordCount.current,
       };
+      row.legacy = wordCount.legacy;
       row.initialCount = wordCount.initial;
       row.currentCount = wordCount.current;
       row.countsByDate[today] = wordCount.current - wordCount.initial;
@@ -405,6 +409,7 @@ export class StatsMdStore {
       todaysWordCount[path] = {
         initial: row.initialCount,
         current: row.currentCount,
+        ...(row.legacy ? { legacy: true } : {}),
       };
     }
 
@@ -443,6 +448,10 @@ export class StatsMdStore {
   }
 
   private parseTable(content: string): TableModel {
+    // Keep numeric Markdown columns and all previous dates unchanged. Only
+    // not-yet-opened notes need migration metadata until the next rollover.
+    const marker = /^<!-- wa-word-count-v2 (.*?) -->\r?$/m.exec(content);
+    const pending = marker ? new Set<string>(JSON.parse(marker[1])) : null;
     const lines = content
       .split("\n")
       .map((line) => line.trim())
@@ -490,6 +499,7 @@ export class StatsMdStore {
         initialCount: this.readNumber(cells[1]),
         currentCount: this.readNumber(cells[2]),
       };
+      if ((row.currentCount || row.initialCount) && (!pending || pending.has(path))) row.legacy = true;
       this.readDateCells(cells, dates, row.countsByDate);
       model.noteRows.set(path, row);
     }
@@ -556,8 +566,11 @@ export class StatsMdStore {
       ].join(" | ")} |`);
     }
 
+    const pending = [...this.model.noteRows.values()].filter(row => row.legacy).map(row => row.path);
+    const marker = JSON.stringify(pending).replace(/</g, "\\u003c").replace(/>/g, "\\u003e");
     return [
       "# Work Assistant Stats",
+      "<!-- wa-word-count-v2 " + marker + " -->",
       "",
       "> This file is managed by Work Assistant. Edit with care.",
       "",

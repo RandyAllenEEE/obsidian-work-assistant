@@ -1,3 +1,4 @@
+import { isoWeekFormat } from "./periodic/utils";
 import type { Moment } from "moment";
 import { ItemView, FileView } from "obsidian";
 import type { TFile, WorkspaceLeaf } from "obsidian";
@@ -214,7 +215,7 @@ export default class CalendarView extends ItemView {
       "link-hover",
       this,
       targetEl,
-      date.format(format),
+      date.format(isoWeekFormat(format || "GGGG-[W]WW")),
       note?.path
     );
   }
@@ -292,7 +293,8 @@ export default class CalendarView extends ItemView {
     if (view instanceof FileView) {
       file = view.file;
     }
-    activeFile.setFile(file);
+    const meta = file && this.plugin.cache?.find(file.path);
+    activeFile.setFile(file, meta?.granularity === "week" ? meta.date.format("GGGG-[W]WW") : undefined);
 
     if (this.calendar) {
       this.requestCalendarTick();

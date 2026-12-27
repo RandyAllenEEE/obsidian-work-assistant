@@ -35,7 +35,7 @@ export const tasksSource: ICalendarSource = {
   },
 
   getWeeklyMetadata: async (date: Moment): Promise<IDayMetadata> => {
-    const start = date.clone().startOf("week");
+    const start = date.clone().startOf("isoWeek");
     const dates = getActionDateIndex();
     const hasTasks = Array.from({ length: 7 }, (_, index) =>
       start.clone().add(index, "day").format("YYYY-MM-DD")

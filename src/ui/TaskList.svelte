@@ -1,16 +1,38 @@
 <script lang="ts">
-  import { reportApplyError } from "src/utils/settings/lifecycle";
-  import { actionButton, taskToggle } from "src/ui/nativeControls";
+  import { Notice } from "obsidian";
+  import { actionButton } from "src/ui/nativeControls";
   import type { CommonTask } from "src/services/caldav/sync/types";
   import type { TaskSyncManager } from "../services/caldav/TaskSyncManager";
   import { t } from "../i18n";
-  import { groupTasks } from "./taskGrouping";
+  import { groupTasks, isOpenTask } from "./taskGrouping";
   import { tasksStore } from "./stores";
 
   export let taskSyncManager: TaskSyncManager | null = null;
   export let todayDate = window.moment().format("YYYY-MM-DD");
 
-  let toggling: Record<string, boolean> = {};
+  const panelId = "wa-task-" + crypto.randomUUID();
+  let expandedUid: string | null = null;
+  let toggling = new Set<string>();
+  $: if (expandedUid && !$tasksStore.tasks.some(t => t.uid === expandedUid && isOpenTask(t))) {
+    expandedUid = null;
+  }
+
+  function details(task: CommonTask): [string, string][] {
+    const rows: [string, string][] = [
+      [t("task-start"), task.startDate],
+      [t("task-scheduled"), task.scheduledDate],
+      [t("task-due"), task.dueDate],
+      [t("task-priority"), task.priority === "none" ? "" : t(priorityLabels[task.priority])],
+      [t("task-tags"), task.tags.join(" · ")],
+      [t("task-notes"), task.body?.trim()],
+    ];
+    return rows.filter(([, value]) => !!value);
+  }
+  const priorityLabels = {
+    highest: "task-highest", high: "task-high", medium: "task-medium",
+    low: "task-low", lowest: "task-lowest",
+  } as const;
+
 
   $: groupedTasks = groupTasks($tasksStore.tasks, todayDate);
   $: openTasks = groupedTasks.open;
@@ -24,16 +46,16 @@
   $: hasTasks = openTasks.length > 0 || todayTasks.length > 0 || futureTasks.length > 0;
 
   async function completeTask(task: CommonTask) {
-    if (!taskSyncManager || toggling[task.uid]) return;
-    toggling = { ...toggling, [task.uid]: true };
+    if (!taskSyncManager || toggling.has(task.uid)) return;
+    toggling = new Set(toggling).add(task.uid);
     try {
-      await taskSyncManager.completeTask(task);
-    } catch (error) {
-      reportApplyError(error);
+      const completed = await taskSyncManager.completeTask(task);
+      if (completed && expandedUid === task.uid) expandedUid = null;
+    } catch {
+      new Notice(t("task-completion-pending"));
     } finally {
-      const next = { ...toggling };
-      delete next[task.uid];
-      toggling = next;
+      toggling.delete(task.uid);
+      toggling = new Set(toggling);
     }
   }
 
@@ -103,13 +125,17 @@
           {:else}
             <ul>
               {#each group.tasks as task (task.uid)}
+                {@const pending = toggling.has(task.uid)}
+                {@const expanded = expandedUid === task.uid}
+                {@const detailId = panelId + "-" + encodeURIComponent(task.uid)}
                 <li>
-                  <div class="task-row" class:toggling={toggling[task.uid]}>
-                    <span class="task-toggle" use:taskToggle={{
-                      label: task.title, pending: toggling[task.uid], complete: () => completeTask(task)
-                    }}></span>
+                  <div class="task-row" class:toggling={pending}>
+                    <input class="task-toggle" type="checkbox" aria-label={t("task-complete") + " " + task.title}
+                      disabled={pending || !taskSyncManager} checked={pending}
+                      on:change={() => completeTask(task)} />
                     <span class="task-action" use:actionButton={{
-                      click: () => completeTask(task), disabled: toggling[task.uid]
+                      click: () => expandedUid = expanded ? null : task.uid,
+                      expanded, controls: detailId
                     }}>
                     <span class="task-content">
                       <span class="task-title {getTitleClass(task, todayDate)}">{task.title}</span>
@@ -120,6 +146,17 @@
                       </span>
                     </span>
                     </span>
+                  </div>
+                  <div class="task-details" id={detailId} hidden={!expanded}>
+                    {#if expanded}
+                      <dl>
+                        {#each details(task) as [label, value]}
+                          <dt>{label}</dt><dd>{value}</dd>
+                        {:else}
+                          <dd>{t("task-no-details")}</dd>
+                        {/each}
+                      </dl>
+                    {/if}
                   </div>
                 </li>
               {/each}
@@ -211,6 +248,20 @@
   }
 
   .task-action { min-width: 0; flex: 1; }
+
+  .task-details dl {
+    margin: 2px 4px 8px 26px;
+    padding: 6px 10px;
+    border-left: 2px solid var(--interactive-accent);
+    font-size: var(--font-ui-smaller);
+    display: grid;
+    grid-template-columns: minmax(0, auto) minmax(0, 1fr);
+    gap: 4px 10px;
+    overflow-wrap: anywhere;
+  }
+  .task-details dt { color: var(--text-muted); }
+  .task-details dd { margin: 0; white-space: pre-wrap; user-select: text; }
+  .task-details dd:only-child { grid-column: 1 / -1; }
 
   .task-content {
     display: flex;

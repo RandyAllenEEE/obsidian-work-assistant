@@ -128,13 +128,7 @@ export class CalDAVClientDirect implements CalDAVClient {
       throw new Error('Could not find current-user-principal in response');
     }
 
-    let principalUrl = principalHref;
-
-    // Make absolute URL if relative
-    if (!principalUrl.startsWith('http')) {
-      const baseUrl = new URL(contextUrl);
-      principalUrl = `${baseUrl.protocol}//${baseUrl.host}${principalUrl}`;
-    }
+    const principalUrl = CalDAVClientDirect.resourceUrl(principalHref, contextUrl);
 
     // Now get calendar-home-set from principal
     const calendarHomeResponse = await this.httpClient.request({
@@ -158,73 +152,53 @@ export class CalDAVClientDirect implements CalDAVClient {
       throw new Error('Could not find calendar-home-set in principal response');
     }
 
-    let homeUrl = homeHref;
+    return CalDAVClientDirect.resourceUrl(homeHref, principalUrl);
+  }
 
-    // Make absolute URL if relative
-    if (!homeUrl.startsWith('http')) {
-      const baseUrl = new URL(principalUrl);
-      homeUrl = `${baseUrl.protocol}//${baseUrl.host}${homeUrl}`;
+  private static resourceUrl(href: string, baseUrl: string): string {
+    const base = new URL(baseUrl);
+    const target = new URL(href, base);
+    // Never forward the configured Authorization header to another origin
+    // supplied by a DAV response.
+    if (target.origin !== base.origin || target.username || target.password) {
+      throw new Error("Unexpected CalDAV resource origin");
     }
-
-    return homeUrl;
+    return target.href;
   }
 
-  /**
-   * Extract the href of a DAV/CalDAV property from a PROPFIND response.
-   *
-   * Tolerates any namespace prefix and inline `xmlns` declarations on both the
-   * property element and its `href` child. SabreDAV-based servers (Baïkal)
-   * declare the CalDAV namespace inline on `calendar-home-set` rather than at
-   * the document root, which a prefix-only matcher misses (issue #71).
-   *
-   * Returns the raw href string, or null if the property is absent.
-   */
+  private static multistatus(xml: string): Element {
+    if (/<!DOCTYPE/i.test(xml)) throw new Error("Unexpected CalDAV document type");
+    const doc = new DOMParser().parseFromString(xml, "application/xml");
+    const root = doc.documentElement;
+    if (root.localName !== "multistatus" || root.namespaceURI !== "DAV:"
+        || doc.getElementsByTagNameNS("*", "parsererror").length
+        || Array.from(root.childNodes).some(node => node.nodeType === 3 && node.textContent.trim())) {
+      throw new Error("Invalid CalDAV multistatus");
+    }
+    return root;
+  }
+
   static parseHrefForProperty(xmlText: string, property: string): string | null {
-    const tag = `(?:\\w+:)?${property}(?:\\s[^>]*)?`;
-    const href = '(?:\\w+:)?href(?:\\s[^>]*)?';
-    const regex = new RegExp(`<${tag}>\\s*<${href}>([^<]+)<\\/(?:\\w+:)?href>`);
-    const match = xmlText.match(regex);
-    return match ? match[1] : null;
+    const root = this.multistatus(xmlText);
+    const ns = property === "calendar-home-set" ? "urn:ietf:params:xml:ns:caldav" : "DAV:";
+    const element = root.getElementsByTagNameNS(ns, property)[0];
+    return element?.getElementsByTagNameNS("DAV:", "href")[0]?.textContent.trim() || null;
   }
 
-  /**
-   * Parse calendars from PROPFIND XML response (static for testing)
-   */
   static parseCalendarsFromXML(xmlText: string, baseServerUrl: string): Array<{ url: string; displayName: string; supportsVTODO: boolean }> {
     const calendars: Array<{ url: string; displayName: string; supportsVTODO: boolean }> = [];
-    const responseRegex = /<(?:\w+:)?response>([\s\S]*?)<\/(?:\w+:)?response>/g;
-    let match;
-
-    while ((match = responseRegex.exec(xmlText)) !== null) {
-      const responseBlock = match[1];
-
-      // Check if it's a calendar (has calendar resourcetype, any namespace prefix)
-      if (!/< ?\w*:?calendar[\s/>]/i.test(responseBlock)) {
-        continue;
-      }
-
-      // Extract href (any namespace prefix or none)
-      const hrefMatch = responseBlock.match(/<(?:\w+:)?href>([^<]+)<\/(?:\w+:)?href>/);
-      if (!hrefMatch) continue;
-
-      let url = hrefMatch[1];
-
-      // Make absolute URL if relative
-      if (!url.startsWith('http')) {
-        const baseUrl = new URL(baseServerUrl);
-        url = `${baseUrl.protocol}//${baseUrl.host}${url}`;
-      }
-
-      // Extract display name (handle CDATA, any namespace prefix)
-      const nameMatch = responseBlock.match(/<(?:\w+:)?displayname>(?:<!\[CDATA\[)?(.*?)(?:\]\]>)?<\/(?:\w+:)?displayname>/);
-      const displayName = nameMatch ? nameMatch[1].trim() : url;
-
-      // Check if calendar supports VTODO (any namespace prefix, case-insensitive)
-      const supportsVTODO = /< ?\w*:?comp name="VTODO"/i.test(responseBlock);
-
+    const ns = "urn:ietf:params:xml:ns:caldav";
+    const root = this.multistatus(xmlText);
+    for (const response of Array.from(root.getElementsByTagNameNS("DAV:", "response"))) {
+      if (!response.getElementsByTagNameNS(ns, "calendar").length) continue;
+      const href = Array.from(response.children).find(el => el.namespaceURI === "DAV:" && el.localName === "href")?.textContent.trim();
+      if (!href) continue;
+      const url = this.resourceUrl(href, baseServerUrl);
+      const displayName = response.getElementsByTagNameNS("DAV:", "displayname")[0]?.textContent.trim() || url;
+      const supportsVTODO = Array.from(response.getElementsByTagNameNS(ns, "comp"))
+        .some(comp => comp.getAttribute("name")?.toUpperCase() === "VTODO");
       calendars.push({ url, displayName, supportsVTODO });
     }
-
     return calendars;
   }
 
@@ -248,7 +222,7 @@ export class CalDAVClientDirect implements CalDAVClient {
       throw new Error(`PROPFIND calendars failed: ${response.status}`);
     }
 
-    return CalDAVClientDirect.parseCalendarsFromXML(response.text, this.config.serverUrl);
+    return CalDAVClientDirect.parseCalendarsFromXML(response.text, homeUrl);
   }
 
   /**
@@ -262,40 +236,30 @@ export class CalDAVClientDirect implements CalDAVClient {
    * Parse VTODOs from calendar-query XML response (static for testing)
    */
   static parseVTODOsFromXML(xmlText: string, baseServerUrl: string): CalendarObject[] {
-    const vtodos: CalendarObject[] = [];
-    const responseRegex = /<(?:\w+:)?response>([\s\S]*?)<\/(?:\w+:)?response>/g;
-    let match;
-
-    while ((match = responseRegex.exec(xmlText)) !== null) {
-      const responseBlock = match[1];
-
-      // Extract href (any namespace prefix or none)
-      const hrefMatch = responseBlock.match(/<(?:\w+:)?href>([^<]+)<\/(?:\w+:)?href>/);
-      if (!hrefMatch) continue;
-
-      let url = hrefMatch[1];
-      if (!url.startsWith('http')) {
-        const baseUrl = new URL(baseServerUrl);
-        url = `${baseUrl.protocol}//${baseUrl.host}${url}`;
+    // A missing record retires its local link. Only a complete REPORT may
+    // reach the coordinator, including an explicitly empty multistatus.
+    const root = this.multistatus(xmlText);
+    const objects: CalendarObject[] = [];
+    for (const response of Array.from(root.children)) {
+      if (response.localName === "responsedescription") continue;
+      if (response.localName !== "response" || response.namespaceURI !== "DAV:") {
+        throw new Error("Unexpected CalDAV response element");
       }
-
-      // Extract etag (any namespace prefix or none)
-      // Nextcloud returns ETags with XML-encoded quotes: &quot;abc123&quot;
-      const etagMatch = responseBlock.match(/<(?:\w+:)?getetag>([^<]+)<\/(?:\w+:)?getetag>/);
-      const etag = etagMatch
-        ? etagMatch[1].replace(/&quot;/g, '').replace(/"/g, '')
-        : undefined;
-
-      // Extract calendar data (VTODO) — handle optional CDATA wrapping, any namespace prefix
-      const dataMatch = responseBlock.match(/<(?:\w+:)?calendar-data>(?:<!\[CDATA\[)?([\s\S]*?)(?:\]\]>)?<\/(?:\w+:)?calendar-data>/);
-      if (!dataMatch) continue;
-
-      const data = decodeXMLEntities(dataMatch[1].trim());
-
-      vtodos.push({ data, url, etag });
+      for (const status of Array.from(response.getElementsByTagNameNS("DAV:", "status"))) {
+        if (!/^HTTP\/\S+\s+2\d\d\b/i.test(status.textContent.trim())) {
+          throw new Error("Incomplete CalDAV response");
+        }
+      }
+      const href = response.getElementsByTagNameNS("DAV:", "href")[0]?.textContent.trim();
+      const calendars = response.getElementsByTagNameNS("urn:ietf:params:xml:ns:caldav", "calendar-data");
+      const data = calendars[0]?.textContent.trim();
+      if (!href || calendars.length !== 1 || !data || !/^BEGIN:VTODO\r?$/im.test(data)
+          || !/^END:VTODO\r?$/im.test(data)) throw new Error("Incomplete CalDAV record");
+      const url = this.resourceUrl(href, baseServerUrl);
+      const etag = response.getElementsByTagNameNS("DAV:", "getetag")[0]?.textContent.trim().replace(/^"|"$/g, "");
+      objects.push({ data, url, etag });
     }
-
-    return vtodos;
+    return objects;
   }
 
   /**
@@ -326,7 +290,7 @@ export class CalDAVClientDirect implements CalDAVClient {
       throw new Error(`REPORT VTODOs failed: ${response.status}`);
     }
 
-    return CalDAVClientDirect.parseVTODOsFromXML(response.text, this.config.serverUrl);
+    return CalDAVClientDirect.parseVTODOsFromXML(response.text, this.calendarUrl);
   }
 
   /**
@@ -404,19 +368,4 @@ export class CalDAVClientDirect implements CalDAVClient {
     }
   }
 
-}
-
-/**
- * Decode XML character entities in calendar-data.
- * Some servers (e.g. Vikunja) return iCal data with XML-escaped newlines
- * (&#xA;) instead of actual newlines or CDATA wrapping.
- */
-function decodeXMLEntities(text: string): string {
-  return text
-    .replace(/&#xA;/g, '\n')
-    .replace(/&#xD;/g, '\r')
-    .replace(/&#x9;/g, '\t')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&amp;/g, '&');
 }

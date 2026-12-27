@@ -1,7 +1,8 @@
+import type { Feed } from "../weather/forecast";
+import type { WeatherWarning, HourlyForecast, DailyForecast, WeatherData } from "../weather/QWeatherService";
 import type { TFile } from "obsidian";
 import {
   getAllDailyNotes,
-  getAllWeeklyNotes,
 } from "obsidian-daily-notes-interface";
 import { writable } from "svelte/store";
 
@@ -38,29 +39,9 @@ function createDailyNotesStore() {
 }
 
 function createWeeklyNotesStore() {
-  let hasError = false;
+  // The internal cache is keyed by ISO week-year, independent of Moment's locale.
   const store = writable<Record<string, TFile>>({});
-  return {
-    reindex: (data?: Record<string, TFile>) => {
-      if (data) {
-        store.set(data);
-        hasError = false;
-        return;
-      }
-      try {
-        const weeklyNotes = getAllWeeklyNotes();
-        store.set(weeklyNotes || {});
-        hasError = false;
-      } catch (err) {
-        if (!hasError) {
-          console.warn("[Work Assistant] Weekly notes not found or not configured in Periodic Notes plugin. Using internal cache.", err);
-        }
-        store.set({});
-        hasError = true;
-      }
-    },
-    ...store,
-  };
+  return { reindex: store.set, ...store };
 }
 
 export const settings = writable<ISettings>(defaultSettings);
@@ -71,8 +52,8 @@ function createSelectedFileStore() {
   const store = writable<string>(null);
 
   return {
-    setFile: (file: TFile) => {
-      const id = getDateUIDFromFile(file);
+    setFile: (file: TFile, weekId?: string) => {
+      const id = weekId ?? getDateUIDFromFile(file);
       store.set(id);
     },
     ...store,
@@ -84,18 +65,19 @@ export const activeFile = createSelectedFileStore();
 export interface WeatherCache {
   locationId?: string;
   locationName?: string;
-  weatherData?: {
-    temp: string;
-    icon: string;
-    text: string;
-    [key: string]: any;
-  };
+  latitude?: string;
+  longitude?: string;
+  timeZone?: string;
+  feedLanguages?: Partial<Record<Feed, string>>;
+  failures?: Partial<Record<Feed, string>>;
+  attributions?: Partial<Record<Feed, string[]>>;
+  weatherData?: WeatherData;
   lastWeatherFetch?: number; // For "Now"
-  hourlyData?: any[]; // For 24h
+  hourlyData?: HourlyForecast[]; // For 24h
   lastHourlyFetch?: number;
-  dailyData?: any[]; // For 3d
+  dailyData?: DailyForecast[]; // For 3d
   lastDailyFetch?: number;
-  warningData?: any[];
+  warningData?: WeatherWarning[];
   lastWarningFetch?: number;
   dismissedWarningIds?: string[];
 }

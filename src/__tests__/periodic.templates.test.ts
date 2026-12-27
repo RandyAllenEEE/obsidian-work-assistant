@@ -1,6 +1,8 @@
+import { getMonth, getDaysOfWeek } from "../calendar-ui/utils";
 import moment from "moment";
 import {
   applyTemplateTransformations,
+  isoWeekFormat,
   capturePeriodicNote,
   getTemplateContents,
   resolvePeriodicNotePath,
@@ -257,4 +259,22 @@ describe("periodic bundled templates", () => {
       )
     ).toBe("{{periodic:day:monday}}");
   });
+});
+
+test("ISO calendar and legacy template tokens agree across New Year in both locales", () => {
+  const before = moment.locale();
+  for (const lang of ["en", "zh-cn"]) {
+    const start = moment("2027-01-01").locale(lang);
+    const weeks = getMonth(start);
+    expect(weeks[0].weekNum).toBe(53);
+    expect(weeks[1].weekNum).toBe(1);
+    expect(getDaysOfWeek(start)[0].short).toEqual(start.clone().isoWeekday(1).format("dd"));
+    for (const day of weeks[0].days) {
+      expect(applyTemplateTransformations("", "day", day, "", "{{date:gggg-[W]ww}}")).toBe("2026-W53");
+      expect(day.format(isoWeekFormat("[week]/gg[W]ww"))).toBe("week/26W53");
+    }
+  }
+  expect(moment("2019-12-30").format(isoWeekFormat("YYYY/[W]WW"))).toBe("2020/W01");
+  expect(moment("2019-12-30").format(isoWeekFormat("YYYY-MM-DD [W]WW"))).toBe("2019-12-30 W01");
+  expect(moment.locale()).toBe(before);
 });

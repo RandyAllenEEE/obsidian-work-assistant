@@ -91,6 +91,28 @@ describe("StatsMdStore", () => {
     expect(env.fileMap.get("stats.md")).toContain(`| Note | Initial | Current | ${today} |`);
   });
 
+  test("unopened legacy baselines survive a restart and converted rows stay converted", async () => {
+    const today = moment().format("YYYY-MM-DD");
+    const env = createEnv({ "stats.md": [
+      "| Note | Initial | Current | " + today + " | 2021-01-01 |",
+      "| --- | --- | --- | --- | --- |",
+      "| [[Daily/A]] | 0 | 1 | 1 | 6 |",
+      "| [[Daily/B]] | 0 | 1 | 1 | 7 |",
+    ].join("\n") });
+    env.addFile("Daily/A.md");
+    env.addFile("Daily/B.md");
+    const store = new StatsMdStore(env.app, () => "stats.md");
+    const { settings } = await store.load();
+    expect(settings.todaysWordCount["Daily/A"].legacy).toBe(true);
+    settings.todaysWordCount["Daily/A"] = { initial: 3, current: 4 };
+    await store.save(settings);
+    const reloaded = await new StatsMdStore(env.app, () => "stats.md").load();
+    expect(reloaded.settings.todaysWordCount["Daily/A"].legacy).toBeUndefined();
+    expect(reloaded.settings.todaysWordCount["Daily/B"].legacy).toBe(true);
+    expect(reloaded.settings.dayCounts["2021-01-01"]).toBe(13);
+    expect(reloaded.settings.dayCounts[today]).toBe(2);
+  });
+
   test("load rejects malformed existing stats without overwriting it", async () => {
     const malformed = "# Work Assistant Stats\n\nThis table was interrupted";
     const env = createEnv({ "stats.md": malformed });

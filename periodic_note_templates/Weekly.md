@@ -1,15 +1,15 @@
 ---
 daily_created: {{monday:YYYY-MM-DD}}
-daily_year: {{monday:gggg}}
+daily_year: {{monday:YYYY}}
 daily_month: "{{monday:MM}}"
-daily_week: {{date:gggg-[W]ww}}
+daily_week: {{date:GGGG-[W]WW}}
 tags:
   - Weekly
 ---
 
 << [[{{periodic:week:-1w}}|⬅️ 上一周]] | [[{{periodic:week:+1w}}|下一周 ➡️]] >>
 
-# 📅 {{date:gggg-[W]ww}} 概览
+# 📅 {{date:GGGG-[W]WW}} 概览
 
 [[{{periodic:day:monday}}|周一 {{monday:MM-DD}}]] · [[{{periodic:day:tuesday}}|周二 {{tuesday:MM-DD}}]] · [[{{periodic:day:wednesday}}|周三 {{wednesday:MM-DD}}]] · [[{{periodic:day:thursday}}|周四 {{thursday:MM-DD}}]] · [[{{periodic:day:friday}}|周五 {{friday:MM-DD}}]] · [[{{periodic:day:saturday}}|周六 {{saturday:MM-DD}}]] · [[{{periodic:day:sunday}}|周日 {{sunday:MM-DD}}]]
 

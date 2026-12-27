@@ -191,12 +191,13 @@ export class TaskSyncManager extends Component {
     new Notice(this.coordinator.getStatus(), 8000);
   }
 
-  async completeTask(task: CommonTask): Promise<void> {
-    if (!this.coordinator || task.status === "DONE" || task.status === "CANCELLED") return;
+  async completeTask(task: CommonTask): Promise<boolean> {
+    if (!this.coordinator || task.status === "DONE" || task.status === "CANCELLED") return false;
     const result = await this.coordinator.completeTask(task);
-    if (result.status === "failed") {
-      new Notice(`Task completion is pending: ${result.error ?? "unknown error"}`, 9000);
+    if (result.status !== "success") {
+      new Notice([t("task-completion-pending"), result.error].filter(Boolean).join("\n"), 9000);
     }
+    return result.status === "success";
   }
 
   /** Refresh means a server query only; it never scans or publishes local data. */

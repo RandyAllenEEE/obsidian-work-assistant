@@ -48,7 +48,7 @@ export function extractTaskId(taskText: string): string | null {
 
   // Dataview format: [id::xxx] (backwards compat)
   const dvMatch = taskText.match(/\[id::([^\]]+)\]/);
-  if (dvMatch) return dvMatch[1];
+  if (dvMatch) return dvMatch[1].trim() || null;
 
   return null;
 }

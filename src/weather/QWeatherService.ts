@@ -1,10 +1,14 @@
-import { requestUrl, type RequestUrlResponse } from "obsidian";
+import { requestUrl } from "obsidian";
+import { getLanguage } from "../i18n";
+import { showNotification } from "../utils/notifications";
+import { parsePlace, parseCurrent, parseHourly, parseDaily, parseAlerts, type Feed, type ResponseData } from "./forecast";
 import type CalendarPlugin from "../main";
 import { type WeatherCache } from "../ui/stores";
 
 export interface WeatherWarning {
     id: string;
     sender: string;
+    instruction?: string;
     pubTime: string;
     title: string;
     startTime: string;
@@ -49,18 +53,22 @@ export interface WeatherData {
     daily?: DailyForecast[];
 }
 
-interface WeatherApiResponse<T = any> {
-    code: string;
-    updateTime?: string;
-    fxLink?: string;
-    now?: T;
-    hourly?: T[];
-    daily?: T[];
-    warning?: T[];
-    location?: T[];
+const MINUTE = 60_000;
+
+function apiOrigin(host: string): string {
+    const url = new URL(host.includes("://") ? host : "https://" + host);
+    if (url.protocol !== "https:" || url.username || url.password || url.pathname !== "/" || url.search || url.hash) {
+        throw new Error("Invalid API host");
+    }
+    return url.origin;
 }
 
 export class QWeatherService {
+    private generation = 0;
+    private context = "";
+    private stopped = false;
+    private retryAt = new Map<string, number>();
+    private notified = new Map<string, number>();
     private plugin: CalendarPlugin;
     private activeFetch: {
         type: 'all' | 'warnings-only';
@@ -80,27 +88,6 @@ export class QWeatherService {
         this.plugin = plugin;
     }
 
-    private getApiUrls(): { geo: string; weather: string; weather24h: string; weather3d: string; warning: string } {
-        const { hostSecretId } = this.plugin.options.assistant.weather;
-        const qweatherApiHost = (hostSecretId ? this.plugin.app.secretStorage?.getSecret(hostSecretId) : null) || "";
-
-        let host = (qweatherApiHost || "").trim().replace(/\/$/, "");
-        if (host && !host.startsWith("http")) host = "https://" + host;
-
-        if (!host) {
-            return { geo: "", weather: "", weather24h: "", weather3d: "", warning: "" };
-        }
-
-        return {
-            geo: `${host}/geo/v2/city/lookup`,
-            weather: `${host}/v7/weather/now`,
-            weather24h: `${host}/v7/weather/24h`,
-            weather3d: `${host}/v7/weather/3d`,
-            warning: `${host}/v7/warning/now`
-        };
-    }
-
-    // Polling handles
     private warningIntervalId: number | null = null;
 
     async getWeather(forceRefresh = false): Promise<WeatherData | null> {
@@ -115,11 +102,15 @@ export class QWeatherService {
         // Strict check: only start if BOTH weather and warnings are enabled
         const { enabled, warnings } = this.plugin.options.assistant.weather;
         if (!enabled || !warnings) {
+            if (this.currentContext() !== this.context) this.invalidate();
             this.stopWarningPolling();
             return;
         }
 
-        if (this.warningIntervalId) return;
+        if (this.warningIntervalId) {
+            if (this.currentContext() !== this.context) void this.getWarnings();
+            return;
+        }
 
         // Default check every 15 minutes for background warnings
         const interval = 15 * 60 * 1000;
@@ -134,6 +125,8 @@ export class QWeatherService {
     }
 
     unload(): void {
+        this.stopped = true;
+        this.invalidate();
         this.stopWarningPolling();
     }
 
@@ -144,10 +137,31 @@ export class QWeatherService {
         }
     }
 
+    private currentContext(): string {
+        const assistant = this.plugin.options?.assistant;
+        const weather = assistant?.weather;
+        return JSON.stringify([assistant?.enabled, weather?.enabled, weather?.warnings, weather?.city?.trim(),
+            weather?.hostSecretId, weather?.tokenSecretId, getLanguage()]);
+    }
+
+    private invalidate(): void {
+        this.generation++;
+        this.activeFetch = null;
+        this.queuedFetch?.waiters.forEach(waiter => waiter.resolve(null));
+        this.queuedFetch = null;
+        this.retryAt.clear();
+    }
+
     private requestFetch(
         forceRefresh: boolean,
         type: 'all' | 'warnings-only'
     ): Promise<WeatherData | null> {
+        if (this.stopped) return Promise.resolve(null);
+        const context = this.currentContext();
+        if (this.context !== context) {
+            this.invalidate();
+            this.context = context;
+        }
         const active = this.activeFetch;
         if (!active) return this.startFetch(forceRefresh, type);
 
@@ -192,249 +206,144 @@ export class QWeatherService {
         );
     }
 
+    private async request(origin: string, path: string, token: string, params: Record<string, string>): Promise<ResponseData> {
+        const url = new URL(path, origin);
+        url.search = new URLSearchParams(params).toString();
+        const response = await requestUrl({
+            url: url.href, method: "GET", throw: false, headers: { "X-QW-Api-Key": token },
+        });
+        if (response.status !== 200) throw response.status;
+        return response.json;
+    }
+
     private async fetchData(forceRefresh: boolean, type: 'all' | 'warnings-only'): Promise<WeatherData | null> {
-        const { enabled: enableWeather, warnings: enableWeatherWarnings, city: weatherCity, refreshInterval: weatherRefreshInterval, dailyRefreshInterval: dailyWeatherRefreshInterval, tokenSecretId, hostSecretId } = this.plugin.options.assistant.weather;
-        const qweatherToken = (tokenSecretId ? this.plugin.app.secretStorage?.getSecret(tokenSecretId) : null) || "";
-        const qweatherApiHost = (hostSecretId ? this.plugin.app.secretStorage?.getSecret(hostSecretId) : null) || "";
-
-        // If getting warnings only, allow even if weather disabled? 
-        // No, master weather switch usually controls tokens etc.
-        if (!enableWeather || !qweatherToken || !weatherCity || !qweatherApiHost) {
-            return null;
-        }
-
-        const API = this.getApiUrls();
-
-        let cache = this.plugin.cacheManager.getWeather() || {};
-        let locationId = cache.locationId;
-
-        // If city changed, clear cache
-        if (cache.locationName !== weatherCity) {
-            locationId = undefined;
-        }
-
-        // 1. Resolve Location ID if missing
-        if (!locationId) {
-            const trimmedCity = weatherCity.trim();
-            const trimmedToken = qweatherToken.trim();
-            if (!trimmedCity) return null;
-
-            console.log(`[Work Assistant] Resolving LocationID for city: "${trimmedCity}"`);
-            const url = `${API.geo}?location=${encodeURIComponent(trimmedCity)}&key=${trimmedToken}&lang=en`;
-
-            try {
-                const geoRes = await requestUrl({ url, throw: false });
-                if (geoRes.status === 200) {
-                    const data = geoRes.json as WeatherApiResponse;
-                    if (data.code === "200" && data.location && data.location.length > 0) {
-                        locationId = (data.location[0] as any).id;
-
-                        await this.plugin.cacheManager.patchWeather({
-                            locationId,
-                            locationName: weatherCity,
-                            weatherData: undefined,
-                            hourlyData: undefined,
-                            dailyData: undefined,
-                            lastWeatherFetch: 0,
-                            lastHourlyFetch: 0,
-                            lastDailyFetch: 0,
-                            warningData: undefined,
-                            lastWarningFetch: 0
-                        });
-                        cache = this.plugin.cacheManager.getWeather() || {};
-                    } else {
-                        console.error("[Work Assistant] GeoAPI failed:", data);
-                        return null;
-                    }
-                } else {
-                    return null;
-                }
-            } catch (e) {
-                if (navigator.onLine) {
-                    console.error("[Work Assistant] GeoAPI Network Error:", e);
-                }
-                return null;
-            }
-        }
-
-        if (!locationId) return null;
-
+        const options = this.plugin.options.assistant.weather;
+        const { enabled, warnings, tokenSecretId, hostSecretId } = options;
+        const city = options.city?.trim();
+        if (this.plugin.options.assistant.enabled === false || !enabled || !city || (type === "warnings-only" && !warnings)) return null;
+        const generation = this.generation;
+        const valid = () => !this.stopped && generation === this.generation && this.context === this.currentContext();
         const now = Date.now();
-        const trimmedToken = qweatherToken.trim();
-
-        // Settings: Now/Hourly interval (mins), Daily interval (hours)
-        const nowIntervalMs = (weatherRefreshInterval || 60) * 60 * 1000;
-        const dailyIntervalMs = (dailyWeatherRefreshInterval || 4) * 60 * 60 * 1000;
-        const warningIntervalMs = 15 * 60 * 1000;
-
-        const timeSinceLastNow = now - (cache.lastWeatherFetch || 0);
-        const timeSinceLastDaily = now - (cache.lastDailyFetch || 0);
-        const timeSinceLastWarning = now - (cache.lastWarningFetch || 0);
-
-        let shouldFetchNow = false;
-        let shouldFetchDaily = false;
-        let shouldFetchWarning = false;
-
-        if (type === 'all') {
-            shouldFetchNow = forceRefresh || timeSinceLastNow > nowIntervalMs;
-            shouldFetchDaily = forceRefresh || timeSinceLastDaily > dailyIntervalMs;
+        const lang = getLanguage() === "zh-cn" ? "zh" : "en";
+        const manager = this.plugin.cacheManager;
+        const old = manager.getWeather() ?? {};
+        const sameCity = city === old.locationName?.trim();
+        const cache: WeatherCache = sameCity ? { ...old } : {};
+        const patch: WeatherCache = sameCity ? {} : {
+            locationName: city, locationId: undefined, latitude: undefined, longitude: undefined, timeZone: undefined,
+            weatherData: undefined, hourlyData: undefined, dailyData: undefined, warningData: undefined,
+            lastWeatherFetch: undefined, lastHourlyFetch: undefined, lastDailyFetch: undefined,
+            lastWarningFetch: undefined, dismissedWarningIds: [],
+        };
+        const failures = { ...cache.failures };
+        const feedLanguages = { ...cache.feedLanguages };
+        const attributions = { ...cache.attributions };
+        const feeds: Feed[] = [];
+        const due = (feed: Feed, last: number, interval: number) => {
+            if ((this.retryAt.get(feed) ?? 0) > now) return;
+            if (forceRefresh || failures[feed] || lang !== feedLanguages[feed] || !last || now - last >= interval) feeds.push(feed);
+        };
+        if (type === "all") {
+            const interval = (options.refreshInterval || 60) * MINUTE;
+            due("current", cache.lastWeatherFetch, interval);
+            due("hourly", cache.lastHourlyFetch, interval);
+            due("daily", cache.lastDailyFetch, (options.dailyRefreshInterval || 4) * 60 * MINUTE);
         }
+        if (warnings) due("alerts", cache.lastWarningFetch, 15 * MINUTE);
+        const result = (data: WeatherCache): WeatherData | null => data.weatherData ? {
+            ...data.weatherData, hourly: data.hourlyData, daily: data.dailyData,
+            warning: warnings ? data.warningData?.filter(w => Date.parse(w.endTime) > Date.now()) : [],
+        } : null;
+        if (!feeds.length) return result(cache);
 
-        // Warnings logic: Check regardless of type, but respect enableWeatherWarnings
-        // If type is warnings-only, we ONLY check warnings.
-        // If type is all, we check warnings if enabled.
-        if (enableWeatherWarnings) {
-            if (type === 'warnings-only' || type === 'all') {
-                shouldFetchWarning = forceRefresh || timeSinceLastWarning > warningIntervalMs;
-            }
-        }
-
-        // If nothing needs update, return cache
-        if (!shouldFetchNow && !shouldFetchDaily && !shouldFetchWarning) {
-            return {
-                ...cache.weatherData,
-                warning: cache.warningData,
-                hourly: cache.hourlyData,
-                daily: cache.dailyData
-            } as WeatherData;
-        }
-
-        // Prepare fetches
-        const promises: Promise<RequestUrlResponse | { error: unknown }>[] = [];
-        // Map indices to result types
-        let fetchNowIndex = -1, fetchWarningIndex = -1, fetchHourlyIndex = -1, fetchDailyIndex = -1;
-        let pIndex = 0;
-
-        if (shouldFetchNow) {
-            promises.push(requestUrl({ url: `${API.weather}?location=${locationId}&key=${trimmedToken}&lang=en` }));
-            fetchNowIndex = pIndex++;
-
-            promises.push(requestUrl({ url: `${API.weather24h}?location=${locationId}&key=${trimmedToken}&lang=en` }));
-            fetchHourlyIndex = pIndex++;
-        }
-
-        if (shouldFetchWarning) {
-            // Fetch warnings decoupled from Now
-            promises.push(requestUrl({ url: `${API.warning}?location=${locationId}&key=${trimmedToken}&lang=en` }));
-            fetchWarningIndex = pIndex++;
-        }
-
-        if (shouldFetchDaily) {
-            promises.push(requestUrl({ url: `${API.weather3d}?location=${locationId}&key=${trimmedToken}&lang=en` }));
-            fetchDailyIndex = pIndex++;
-        }
-
+        const failed = (feed: Feed, error: unknown) => {
+            // Do not propagate network exception messages, request URLs or credentials.
+            failures[feed] = typeof error === "number" ? String(error) : "unavailable";
+            this.retryAt.set(feed, Date.now() + ([401, 403, 429].includes(Number(error)) ? 15 : 1) * MINUTE);
+        };
+        let origin: string;
+        let token: string;
         try {
-            const results = await Promise.all(promises.map(p => p.catch(e => ({ error: e }))));
-
-            const newTask: Partial<WeatherCache> = {};
-            let hasUpdates = false;
-
-            // Process Now
-            if (fetchNowIndex !== -1) {
-                const res = results[fetchNowIndex];
-                if (res && 'json' in res && res.json) {
-                    const data = res.json as WeatherApiResponse;
-                    if (data.code === "200" && data.now) {
-                        newTask.weatherData = data.now;
-                        newTask.lastWeatherFetch = now;
-                        hasUpdates = true;
-                    }
-                }
+            const storage = this.plugin.app.secretStorage;
+            token = tokenSecretId && storage?.getSecret(tokenSecretId)?.trim();
+            const host = hostSecretId && storage?.getSecret(hostSecretId)?.trim();
+            if (!token || !host) throw new Error("Incomplete configuration");
+            origin = apiOrigin(host);
+            if (!cache.latitude || !cache.longitude || !cache.timeZone || !cache.locationId) {
+                const geo = await this.request(origin, "/geo/v2/city/lookup", token, { location: cache.locationId || city, lang });
+                if (!valid()) return null;
+                Object.assign(patch, parsePlace(geo), { locationName: city });
             }
-
-            // Process Hourly
-            if (fetchHourlyIndex !== -1) {
-                const res = results[fetchHourlyIndex];
-                if (res && 'json' in res && res.json) {
-                    const data = res.json as WeatherApiResponse<HourlyForecast>;
-                    if (data.code === "200" && data.hourly) {
-                        newTask.hourlyData = data.hourly;
-                        newTask.lastHourlyFetch = now;
-                        hasUpdates = true;
-                    }
-                }
-            }
-
-            // Process Warning
-            if (fetchWarningIndex !== -1) {
-                const res = results[fetchWarningIndex];
-                if (res && 'json' in res && res.json) {
-                    const data = res.json as WeatherApiResponse<WeatherWarning>;
-                    if (data.code === "200") {
-                        const warnings = data.warning || [];
-                        newTask.warningData = warnings;
-                        newTask.lastWarningFetch = now;
-
-                        // Notification Logic
-                        const cachedWarnings = cache.warningData as WeatherWarning[] || [];
-                        const newWarnings = warnings.filter((w: WeatherWarning) => !cachedWarnings.some(cw => cw.id === w.id));
-                        if (newWarnings.length > 0) {
-                            const { showNotification } = await import('../utils/notifications');
-                            newWarnings.forEach((w: WeatherWarning) => {
-                                showNotification(`⚠️ ${w.typeName} ${w.level} Warning`, `${w.title}`, false);
-                            });
-                        }
-
-                        // Prune dismissed
-                        const currentDismissed = cache.dismissedWarningIds || [];
-                        const activeWarningIds = new Set(warnings.map((w: WeatherWarning) => w.id));
-                        newTask.dismissedWarningIds = currentDismissed.filter(id => activeWarningIds.has(id));
-                        hasUpdates = true;
-                    }
-                }
-            }
-
-            // Process Daily
-            if (fetchDailyIndex !== -1) {
-                const res = results[fetchDailyIndex];
-                if (res && 'json' in res && res.json) {
-                    const data = res.json as WeatherApiResponse<DailyForecast>;
-                    if (data.code === "200" && data.daily) {
-                        newTask.dailyData = data.daily;
-                        newTask.lastDailyFetch = now;
-                        hasUpdates = true;
-                    }
-                }
-            }
-
-            if (hasUpdates) {
-                await this.plugin.cacheManager.patchWeather(newTask);
-
-                // Refresh local cache ref
-                cache = this.plugin.cacheManager.getWeather() || {};
-            }
-
-            // Return full combined data
-            return {
-                ...cache.weatherData,
-                warning: cache.warningData,
-                hourly: cache.hourlyData,
-                daily: cache.dailyData
-            } as WeatherData;
-
-        } catch (e) {
-            // Only log if online. If offline, it's expected.
-            if (navigator.onLine) {
-                console.error("[Work Assistant] Weather Fetch Error:", e);
-            }
-            // Return cached if fail
-            return {
-                ...cache.weatherData,
-                warning: cache.warningData,
-                hourly: cache.hourlyData,
-                daily: cache.dailyData
-            } as WeatherData;
+        } catch (error) {
+            if (!valid()) return null;
+            feeds.forEach(feed => failed(feed, error));
+            await manager.patchWeather({ ...patch, failures, feedLanguages, attributions });
+            return result(cache);
         }
+
+        const place = { ...cache, ...patch };
+        const path = "/" + place.latitude + "/" + place.longitude;
+        await Promise.all(feeds.map(async feed => {
+            const endpoint = feed === "alerts" ? "/weatheralert/v1/current" : "/weather/v1/" + feed;
+            const query: Record<string, string> = { lang, localTime: "true" };
+            if (feed === "hourly") query.hours = "24";
+            if (feed === "daily") query.days = "3";
+            try {
+                const data = await this.request(origin, endpoint + path, token, query);
+                if (!valid()) return;
+                const sources = data.metadata?.attributions ?? [];
+                if (!Array.isArray(sources) || sources.some(item => typeof item !== "string")) throw new Error("Invalid attribution");
+                switch (feed) {
+                    case "current":
+                        patch.weatherData = parseCurrent(data);
+                        patch.lastWeatherFetch = now;
+                        break;
+                    case "hourly":
+                        patch.hourlyData = parseHourly(data);
+                        patch.lastHourlyFetch = now;
+                        break;
+                    case "daily":
+                        patch.dailyData = parseDaily(data, place.timeZone);
+                        patch.lastDailyFetch = now;
+                        break;
+                    case "alerts":
+                        patch.warningData = parseAlerts(data, Date.now());
+                        patch.lastWarningFetch = now;
+                        break;
+                }
+                feedLanguages[feed] = lang;
+                attributions[feed] = sources;
+                delete failures[feed];
+                this.retryAt.delete(feed);
+            } catch (error) {
+                if (valid()) failed(feed, error);
+            }
+        }));
+        if (!valid()) return null;
+        if (patch.warningData) {
+            const latest = manager.getWeather();
+            const dismissed = latest?.locationName?.trim() === city ? latest.dismissedWarningIds ?? [] : [];
+            patch.dismissedWarningIds = dismissed.filter(id => patch.warningData.some(w => w.id === id));
+        }
+        await manager.patchWeather({ ...patch, failures, feedLanguages, attributions });
+        if (!valid()) return null;
+        if (patch.warningData) {
+            for (const [key, expiry] of this.notified) if (expiry <= now) this.notified.delete(key);
+            for (const warning of patch.warningData) {
+                const key = place.locationId + "/" + warning.id;
+                if (this.notified.has(key) || cache.warningData?.some(w => w.id === warning.id)
+                    || patch.dismissedWarningIds?.includes(warning.id) || Date.parse(warning.endTime) <= Date.now()) continue;
+                this.notified.set(key, Date.parse(warning.endTime));
+                showNotification(warning.title, [city, warning.sender, warning.title, "QWeather", ...(attributions.alerts ?? [])]
+                    .filter(Boolean).join("\n"));
+            }
+        }
+        return result({ ...cache, ...patch });
     }
 
     async dismissWarning(id: string): Promise<void> {
-        const cache = this.plugin.cacheManager.getWeather() || {};
-        const dismissed = cache.dismissedWarningIds || [];
-        if (!dismissed.includes(id)) {
-            await this.plugin.cacheManager.patchWeather({
-                dismissedWarningIds: [...dismissed, id]
-            });
-        }
+        const cache = this.plugin.cacheManager.getWeather();
+        if (!cache?.warningData?.some(warning => warning.id === id) || cache.dismissedWarningIds?.includes(id)) return;
+        await this.plugin.cacheManager.patchWeather({ dismissedWarningIds: [...(cache.dismissedWarningIds || []), id] });
     }
 }

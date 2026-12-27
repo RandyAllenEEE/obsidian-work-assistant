@@ -50,6 +50,7 @@ export interface PersistedTaskIdentity {
 }
 
 export interface TaskWithCurrentFileState extends TaskWithBody {
+    line?: string;
     identity: PersistedTaskIdentity;
 }
 
@@ -180,7 +181,8 @@ export class ObsidianTasksWrapper {
             if (taskIndex === -1) {
                 throw new Error(`Could not find task in file: ${task.originalMarkdown}`);
             }
-            lines[taskIndex] = newLine;
+            if (lines[taskIndex].trim() !== task.originalMarkdown.trim()) throw new Error("Task changed before assigning ID");
+            lines[taskIndex] = newLine.trimEnd() + (lines[taskIndex].endsWith('\r') ? '\r' : '');
             return lines.join('\n');
         });
     }
@@ -241,31 +243,32 @@ export class ObsidianTasksWrapper {
             if (taskIndex === -1) {
                 throw new Error(`Could not find task in file: ${task.originalMarkdown}`);
             }
-            const outputLines = toggledContent.split('\n');
-            const firstTaskLine = outputLines.findIndex((line) => /^\s*-\s+\[[^\]]*\]\s+/.test(line));
-            if (firstTaskLine === -1) {
-                throw new Error("Tasks plugin returned no task line when toggling a task");
+            const original = lines[taskIndex];
+            if (original.trim() !== task.originalMarkdown.trim()) throw new Error("Task changed before completion");
+            const output = toggledContent.trimEnd().split(/\r?\n/);
+            const completed = output.findIndex(line => this.extractIdFromLine(line) === this.getTaskId(task));
+            if (output.length > 2 || output.some(line => !/^\s*(?:[-*+]|\d+[.)])\s+\[.\]/u.test(line))) {
+                throw new Error("Unexpected Tasks toggle result");
             }
-
-            const nextTaskLine = outputLines.findIndex(
-                (line, index) => index > firstTaskLine && /^\s*-\s+\[[^\]]*\]\s+/.test(line),
-            );
-            // A regular completion only replaces its own line. Existing notes
-            // remain attached to it exactly as the user authored them.
-            if (nextTaskLine === -1) {
-                lines[taskIndex] = outputLines[firstTaskLine];
-                return lines.join('\n');
+            const suffix = original.endsWith('\r') ? '\r' : '';
+            if (output.length === 1 || completed === 1) {
+                lines[taskIndex] = output.join(content.includes('\r\n') ? '\r\n' : '\n') + suffix;
+            } else {
+                const indent = original.match(/^\s*/)[0].length;
+                // Keep blank lines inside a nested block but do not move
+                // the file's trailing newline in front of the new task.
+                let end = taskIndex + 1;
+                for (let i = end; i < lines.length; i++) {
+                    if (!lines[i].trim()) continue;
+                    if (lines[i].match(/^\s*/)[0].length <= indent) break;
+                    end = i + 1;
+                }
+                const newline = content.includes('\r\n') ? '\r\n' : '\n';
+                lines[taskIndex] = output[0] + suffix;
+                const last = lines[end - 1];
+                const tail = last.endsWith('\r') ? '\r' : '';
+                lines[end - 1] = last.replace(/\r$/, '') + newline + output[1] + tail;
             }
-
-            let noteEnd = taskIndex + 1;
-            while (noteEnd < lines.length && /^(?:\s{2,}|\t)- /.test(lines[noteEnd])) {
-                noteEnd++;
-            }
-            lines[taskIndex] = outputLines[firstTaskLine];
-            // The next recurring task is a sibling after the original task
-            // block, so the original task's notes remain with the completed
-            // instance rather than becoming notes of the new one.
-            lines.splice(noteEnd, 0, ...outputLines.slice(nextTaskLine));
             return lines.join('\n');
         });
     }
@@ -440,7 +443,8 @@ export class ObsidianTasksWrapper {
                 usedLineIndexes.add(lineIndex);
                 return {
                     task,
-                    body: this.extractBodyFromFile(content, lineIndex),
+                    line: lines[lineIndex],
+                    body: this.extractBodyFromLines(lines, lineIndex),
                     identity: {
                         found: true,
                         id: this.extractIdFromLine(lines[lineIndex]),
@@ -549,7 +553,10 @@ export class ObsidianTasksWrapper {
      * Returns joined lines with \n, or '' if no body found.
      */
     extractBodyFromFile(fileContent: string, taskLineIndex: number): string {
-        const lines = fileContent.split('\n');
+        return this.extractBodyFromLines(fileContent.split('\n'), taskLineIndex);
+    }
+
+    private extractBodyFromLines(lines: string[], taskLineIndex: number): string {
         const noteLines: string[] = [];
 
         for (let i = taskLineIndex + 1; i < lines.length; i++) {

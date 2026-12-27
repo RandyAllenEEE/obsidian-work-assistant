@@ -77,6 +77,39 @@ describe("PeriodicNotesCache core behaviors", () => {
     return new PeriodicNotesCache(app, plugin);
   }
 
+  test("resolves nested ISO weeks, rejects duplicates and restores the surviving note", () => {
+    const { TFile } = jest.requireMock("obsidian");
+    const a = new TFile("Notes/2026/W53.md");
+    const b = new TFile("Archive/2026/W53.md");
+    const c = new TFile("Notes/2027/W01.md");
+    const cache = createCache([a, b, c]);
+    cache.plugin.options.periodicNotes.week.format = "gggg/[W]ww";
+    cache.app.vault.getAbstractFileByPath = jest.fn(path => [a,b,c].find(file => file.path === path));
+    const sunday = moment("2027-01-03");
+    cache["processFileBatch"]([a, c]);
+    expect(cache.getPeriodicNote("week", sunday)).toBe(a);
+    expect(cache.getPeriodicNote("week", moment("2027-01-04"))).toBe(c);
+    cache["processFileBatch"]([b]);
+    expect(cache.hasWeekConflict(sunday)).toBe(true);
+    expect(cache.getPeriodicNote("week", sunday)).toBeNull();
+    cache["resolveDelete"](a);
+    expect(cache.getPeriodicNote("week", sunday)).toBe(b);
+  });
+
+  test("a legacy weekly filename conflicting with its template Monday blocks both weeks", () => {
+    const { TFile } = jest.requireMock("obsidian");
+    const note = new TFile("2027-W01.md");
+    const cache = createCache([note]);
+    cache.app.vault.getAbstractFileByPath = jest.fn(() => note);
+    cache["processFileBatch"]([note]);
+    cache["resolveChangedMetadata"](note, "", { frontmatter: { daily_created: "2026-12-28", daily_week: "2027-W01" } });
+    expect(cache.hasWeekConflict(moment("2026-12-31"))).toBe(true);
+    expect(cache.hasWeekConflict(moment("2027-01-04"))).toBe(true);
+    expect(cache.getPeriodicNote("week", moment("2027-01-04"))).toBeNull();
+    cache["resolveChangedMetadata"](note, "", { frontmatter: { daily_created: "2027-01-04", daily_week: "2027-W01" } });
+    expect(cache.getPeriodicNote("week", moment("2027-01-04"))).toBe(note);
+  });
+
   test("findAdjacent returns null when requesting backward from first", () => {
     const cache = createCache([]);
     cache.cachedFiles.set("2024-03-01.md", {

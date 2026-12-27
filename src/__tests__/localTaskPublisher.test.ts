@@ -78,7 +78,7 @@ describe("LocalTaskPublisher", () => {
     const inspection = await publisher.inspect();
     expect(inspection.openTasks).toEqual([included]);
 
-    const globallyFiltered = localTask("Global.md", "20260813-defa4567", { tags: [] });
+    const globallyFiltered = localTask("Global.md", "20260813-defa4567", { originalMarkdown: "- [ ] title #global", tags: [] });
     const { publisher: globalPublisher } = createPublisher([globallyFiltered], {
       "Global.md": globallyFiltered.originalMarkdown,
     }, { syncTag: "global", globalFilter: "#global" });
@@ -266,4 +266,51 @@ describe("LocalTaskPublisher", () => {
     expect(content.get("Tasks.md")).toContain(`🆔 ${oldId} ✅ 2026-08-12`);
     expect(content.get("Tasks.md")).toContain(`🆔 ${result.candidates[0].localTaskId}`);
   });
+});
+
+test.each(["#syncing", "#sync/课程", "link#sync", "`#sync`"])("does not publish a substring %s", async tag => {
+  const t = localTask("T.md", "abc", { originalMarkdown: "- [ ] text " + tag + " 🆔 abc", tags: [] });
+  const { publisher, vault } = createPublisher([t], { "T.md": t.originalMarkdown }, { globalFilter: "#sync" });
+  const result = await publisher.scan();
+  expect(result.candidates).toHaveLength(0);
+  expect(result.pausedTaskIds?.has("abc")).toBe(true);
+  expect(vault.process).not.toHaveBeenCalled();
+});
+test("exact nested tag, incomplete configuration and stale publication", async () => {
+  const t = localTask("T.md", "abc", { originalMarkdown: "- [ ] #研究/保护 🆔 abc", tags: ["研究/保护"] });
+  const files = { "T.md": t.originalMarkdown };
+  expect((await createPublisher([t], files, {syncTag:"#"}).publisher.inspect()).openTasks).toEqual([]);
+  const { publisher, content } = createPublisher([t], files, {syncTag:"#研究/保护"});
+  const { candidates } = await publisher.scan();
+  expect(candidates).toHaveLength(1);
+  content.set("T.md", "- [ ] changed 🆔 abc");
+  expect((await publisher.confirmPresentCandidates(candidates)).size).toBe(0);
+});
+test.each([true, false])("keeps original notes with the completed occurrence, successor first %s", async first => {
+  const t = localTask("T.md", "abc");
+  const {publisher, tasksPlugin, content} = createPublisher([t], {"T.md": t.originalMarkdown + "\r\n  - body\r\nend"});
+  const done = "- [x] task 🆔 abc", next = "- [ ] next 🆔 abc";
+  tasksPlugin.apiV1.executeToggleTaskDoneCommand.mockReturnValue((first ? [next, done] : [done, next]).join("\n"));
+  await publisher.complete("abc");
+  const saved = content.get("T.md");
+  expect(saved).toContain(done + "\r\n  - body");
+  expect(saved?.match(/🆔 abc/g)).toHaveLength(1);
+  expect(saved).toMatch(/next 🆔 \d{8}-[0-9a-f]{8}/);
+});
+
+test("block references remain at the end and repeated scans reuse the injected ID", async () => {
+  const t = localTask("T.md", "", { originalMarkdown: "- [ ] Test #sync ^reference" });
+  const { publisher, content, vault } = createPublisher([t], { "T.md": t.originalMarkdown + "\n" });
+  const first = await publisher.scan();
+  const again = await publisher.scan();
+  expect(content.get("T.md")).toMatch(/🆔 \d{8}-[0-9a-f]{8} \^reference\n$/);
+  expect(first.candidates[0].localTaskId).toBe(again.candidates[0].localTaskId);
+  expect(vault.process).toHaveBeenCalledTimes(1);
+});
+
+test("preview and publication both reject a changed task with the same ID", async () => {
+  const t = localTask("T.md", "id");
+  const { publisher } = createPublisher([t], { "T.md": "- [ ] changed #syncing 🆔 id" });
+  expect(await publisher.previewOpenTasks([t])).toEqual([]);
+  expect((await publisher.scan()).candidates).toEqual([]);
 });

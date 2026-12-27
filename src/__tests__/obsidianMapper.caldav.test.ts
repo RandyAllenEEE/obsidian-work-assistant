@@ -6,7 +6,7 @@ function fakeTask(overrides: Partial<ObsidianTask> = {}): ObsidianTask {
     description: "Write proposal #sync",
     status: { configuration: { symbol: " ", name: "Todo", type: "TODO" } },
     isDone: false,
-    priority: "2",
+    priority: "1",
     tags: ["sync", "client"],
     taskLocation: { path: "Inbox.md" },
     originalMarkdown: "- [ ] Write proposal #sync",
@@ -23,6 +23,16 @@ function fakeTask(overrides: Partial<ObsidianTask> = {}): ObsidianTask {
 }
 
 describe("ObsidianMapper", () => {
+  test.each(["highest", "high", "medium", "none", "low", "lowest"].map((name, i) => [String(i), name]))(
+    "maps priority %s to %s", (priority, label) => {
+      expect(new ObsidianMapper().toCommonTask(fakeTask({ priority }), "id").priority).toBe(label);
+    });
+  test("preserves references and anchors when removing tags", () => {
+    const description = "查看 #42 https://a.test/#ref [[笔记#标题]] #研究/保护 #sync";
+    expect(new ObsidianMapper().toCommonTask(fakeTask({ description }), "id").title)
+      .toBe("查看 #42 https://a.test/#ref [[笔记#标题]]");
+  });
+
   test("maps obsidian-tasks cache objects to CommonTask", () => {
     const mapper = new ObsidianMapper();
 

@@ -213,7 +213,8 @@ export class TaskCoordinator {
     const completeLocal: TaskPreview["completeLocal"] = [];
 
     if (state && inspection?.available) {
-      for (const task of inspection.openTasks) {
+      const openTasks = await this.localPublisher.previewOpenTasks?.(inspection.openTasks) ?? inspection.openTasks;
+      for (const task of openTasks) {
         const localTaskId = inspection.tasksById.get(task.id)?.id || task.id || undefined;
         if (!localTaskId || (!state.links[localTaskId] && !state.tombstones[localTaskId])) {
           create.push({ localTaskId, title: task.description });
@@ -223,6 +224,7 @@ export class TaskCoordinator {
       for (const link of Object.values(state.links)) {
         const remote = byUid.get(link.remoteUid);
         const local = inspection.tasksById.get(link.localTaskId);
+        if (local && !inspection.eligibleTaskIds.has(link.localTaskId)) continue;
         if (!remote || remote.task.status === "CANCELLED") continue;
         if (remote.task.status === "DONE" && local && !local.isDone) {
           completeLocal.push({ remoteUid: link.remoteUid, localTaskId: link.localTaskId });
@@ -233,6 +235,7 @@ export class TaskCoordinator {
       }
 
       for (const pending of Object.values(state.pendingCompletions)) {
+        if (pending.localTaskId && inspection.pausedTaskIds?.has(pending.localTaskId)) continue;
         if (!completeRemote.some((item) => item.remoteUid === pending.remoteUid) && !pending.remoteCompleted) {
           completeRemote.push({ remoteUid: pending.remoteUid, localTaskId: pending.localTaskId });
         }
@@ -257,6 +260,7 @@ export class TaskCoordinator {
 
     for (const link of Object.values(state.links)) {
       const local = inspection.tasksById.get(link.localTaskId);
+      if (inspection.pausedTaskIds?.has(link.localTaskId)) continue;
       if (!inspection.eligibleTaskIds.has(link.localTaskId)) {
         if (local || await this.isTaskIdentityAbsentFromVault(link)) return true;
       }
@@ -536,6 +540,7 @@ export class TaskCoordinator {
     // A task that disappeared before its persisted create intent was sent is
     // not recreated later. Its identity becomes a local tombstone instead.
     for (const pending of Object.values(state.pendingCreates)) {
+      if (snapshot.pausedTaskIds?.has(pending.localTaskId)) continue;
       const local = snapshot.tasksById.get(pending.localTaskId);
       if (local && !local.isDone && snapshot.eligibleTaskIds.has(pending.localTaskId)) {
         if (this.isCurrentVaultTaskPath(local.taskLocation.path)
@@ -557,7 +562,7 @@ export class TaskCoordinator {
     // Local deletion, tag removal, or exclusion never deletes the cloud
     // VTODO. It merely retires the local association.
     for (const link of Object.values(this.getCalendarState()?.links ?? {})) {
-      if (snapshot.eligibleTaskIds.has(link.localTaskId)) continue;
+      if (snapshot.eligibleTaskIds.has(link.localTaskId) || snapshot.pausedTaskIds?.has(link.localTaskId)) continue;
       const local = snapshot.tasksById.get(link.localTaskId);
       if (local && this.isCurrentVaultTaskPath(local.taskLocation.path)) {
         await this.retireLocalLink(link);
@@ -744,6 +749,7 @@ export class TaskCoordinator {
       for (const link of Object.values(state.links)) {
         const remote = byUid.get(link.remoteUid);
         const local = snapshot.tasksById.get(link.localTaskId);
+        if (local && !snapshot.eligibleTaskIds.has(link.localTaskId)) continue;
         if (!remote || remote.task.status === "CANCELLED") continue;
         if (remote.task.status === "DONE") {
           await this.markRemoteCompleted(link.remoteUid);
@@ -763,7 +769,7 @@ export class TaskCoordinator {
 
     let completedRemote = 0;
     for (const pending of Object.values(this.getCalendarState()?.pendingCompletions ?? {})) {
-      if (pending.remoteCompleted) continue;
+      if (pending.remoteCompleted || (pending.localTaskId && snapshot?.pausedTaskIds?.has(pending.localTaskId))) continue;
       const remote = byUid.get(pending.remoteUid);
       if (!remote || remote.task.status === "CANCELLED") {
         await this.discardCompletion(pending.remoteUid, !remote);

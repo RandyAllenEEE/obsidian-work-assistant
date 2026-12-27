@@ -1,3 +1,5 @@
+import { getNoteMetrics, invalidateNoteMetrics } from "../ui/sources/noteMetrics";
+import { getWeeklyMetadata } from "../calendar-ui/metadata";
 import moment from "moment";
 import { get } from "svelte/store";
 
@@ -65,6 +67,24 @@ describe("task calendar sources", () => {
     expect(metadata.dots[0].isFilled).toBe(false);
   });
 
+  test("calendar consumers share one read per file revision", async () => {
+    const note = get(dailyNotes)["2026-06-06"];
+    invalidateNoteMetrics(note.path);
+    await Promise.all(Array.from({ length: 100 }, () => getNoteMetrics(note)));
+    expect(window.app.vault.cachedRead).toHaveBeenCalledTimes(1);
+    invalidateNoteMetrics(note.path);
+    await getNoteMetrics(note);
+    expect(window.app.vault.cachedRead).toHaveBeenCalledTimes(2);
+  });
+
+  test("a failed calendar source leaves other metadata available", async () => {
+    const result = await getWeeklyMetadata([
+      { getWeeklyMetadata: async () => { throw new Error("missing file"); } },
+      { getWeeklyMetadata: async () => ({ dataAttributes: { "aria-label": "7 words" } }) },
+    ], moment("2027-01-03"));
+    expect(result.dataAttributes["aria-label"]).toBe("7 words");
+  });
+
   test("new tasks source marks dates with open synced tasks", async () => {
     tasksStore.set({
       ready: true,
@@ -92,5 +112,9 @@ describe("task calendar sources", () => {
     expect(get(tasksStore).tasks).toHaveLength(1);
     expect(metadata.dots).toHaveLength(1);
     expect(metadata.dots[0].className).toBe("caldav-task");
+    const sunday = moment("2027-01-03").locale("en");
+    tasksStore.update(state => ({ ...state, tasks: [{ ...state.tasks[0], dueDate: "2026-12-28" }] }));
+    expect((await tasksSource.getWeeklyMetadata(sunday)).dots).toHaveLength(1);
+    expect((await tasksSource.getWeeklyMetadata(sunday.clone().add(1, "day"))).dots).toBeUndefined();
   });
 });

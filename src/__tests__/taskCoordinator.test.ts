@@ -139,6 +139,7 @@ function createLocalPublisher(localSnapshot: LocalTaskSnapshot, available = true
     openTasks: [...localSnapshot.tasksById.values()].filter((item) => !item.isDone),
     tasksById: localSnapshot.tasksById,
     eligibleTaskIds: localSnapshot.eligibleTaskIds,
+    pausedTaskIds: localSnapshot.pausedTaskIds,
     completedTaskIds: localSnapshot.completedTaskIds,
   };
   return {
@@ -718,6 +719,31 @@ describe("TaskCoordinator CalDAV authority", () => {
     expect(mockTaskState.tasks).toMatchObject([{ uid: "remote-1", status: "DONE" }]);
     expect(persistedCalendar(disk).links["local-1"].completed).toBe(true);
     expect(persistedCalendar(disk).pendingCompletions).toEqual({});
+  });
+
+  test("legacy substring matches remain paused without losing their link, then resume once", async () => {
+    const disk = createDisk();
+    const stateStore = await createStateStore(disk, state => {
+      state.links["local-1"] = { localTaskId: "local-1", remoteUid: "remote-1",
+        sourceId: "source-1", localPath: "Tasks.md" };
+    });
+    const local = localTask("local-1", true);
+    const scan = snapshot([], [local]);
+    scan.eligibleTaskIds.clear();
+    scan.pausedTaskIds = new Set(["local-1"]);
+    const publisher = createLocalPublisher(scan);
+    const repository = createRepository(async () => [record(task({ uid: "remote-1" }), "source-1")]);
+    const coordinator = createCoordinator(disk, repository, publisher, stateStore);
+    expect((await coordinator.preview()).completeRemote).toEqual([]);
+    await coordinator.coordinate();
+    expect(repository.complete).not.toHaveBeenCalled();
+    expect(persistedCalendar(disk).links["local-1"].remoteUid).toBe("remote-1");
+    expect(persistedCalendar(disk).tombstones).toEqual({});
+    scan.pausedTaskIds.clear();
+    scan.eligibleTaskIds.add("local-1");
+    await coordinator.coordinate();
+    expect(repository.complete).toHaveBeenCalledTimes(1);
+    expect(repository.create).not.toHaveBeenCalled();
   });
 
   test("does not turn a locally cancelled task into a remote completion", async () => {

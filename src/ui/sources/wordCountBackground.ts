@@ -1,6 +1,6 @@
 import type { Moment } from "moment";
 import type { ICalendarSource, IDayMetadata } from "../../calendar-ui/types";
-import { getDailyNote, getWeeklyNote } from "obsidian-daily-notes-interface";
+import { getDailyNote } from "obsidian-daily-notes-interface";
 import { get } from "svelte/store";
 
 import { dailyNotes, settings, weeklyNotes } from "../stores";
@@ -61,7 +61,7 @@ export class WordCountBackgroundSource {
   };
 
   getWeeklyMetadata: (date: Moment) => Promise<IDayMetadata> = async (date: Moment) => {
-    const file = getWeeklyNote(date, get(weeklyNotes));
+    const file = get(weeklyNotes)[date.format("GGGG-[W]WW")];
 
     const classes = file ? ["has-note"] : [];
 

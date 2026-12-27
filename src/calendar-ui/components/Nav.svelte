@@ -21,7 +21,7 @@
   ) => void = undefined;
 
   // Get the word 'Today' but localized to the current language
-  const todayDisplayStr = today.calendar().split(/\d|\s/)[0];
+  $: todayDisplayStr = today.calendar().split(/\d|\s/)[0];
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   let isMobile = (window.app as any).isMobile;

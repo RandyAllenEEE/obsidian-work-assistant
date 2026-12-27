@@ -60,6 +60,10 @@ async function jumpToAdjacentNote(
   );
 
   if (adjacentNoteMeta) {
+    if (adjacentNoteMeta.granularity === "week" && plugin.cache?.hasWeekConflict(adjacentNoteMeta.date)) {
+      new Notice(t("weekly-note-conflict"));
+      return;
+    }
     const file = app.vault.getAbstractFileByPath(adjacentNoteMeta.filePath);
     if (file && file instanceof TFile) {
       const leaf = app.workspace.getUnpinnedLeaf();

@@ -6,7 +6,6 @@ import { normalizePath, Platform } from "obsidian";
 import { SearchableTab, SettingsTree } from "./searchable-settings";
 import type { Fields } from "./searchable-settings";
 import type { App } from "obsidian";
-import type { IWeekStartOption } from "./calendar-ui/localization";
 import { DEFAULT_WORDS_PER_DOT, DEFAULT_REFRESH_INTERVAL } from "src/constants";
 import { t, getLanguage } from "./i18n";
 import type { Language } from "./i18n";
@@ -58,7 +57,6 @@ export interface ISettings {
     };
     calendar: {
       enabled: boolean;
-      weekStart: IWeekStartOption;
       shouldConfirmBeforeCreate: boolean;
     };
     weather: {
@@ -133,7 +131,6 @@ export const defaultSettings: ISettings = {
     },
     calendar: {
       enabled: true,
-      weekStart: "locale",
       shouldConfirmBeforeCreate: true
     },
     weather: {
@@ -452,7 +449,6 @@ export class CalendarSettingsTab extends SearchableTab {
           },
           (contentEl) => {
             this.addDotThresholdSetting(contentEl, lang);
-            this.addWeekStartSetting(contentEl, lang);
             this.addConfirmCreateSetting(contentEl, lang);
           }
         );
@@ -565,27 +561,6 @@ export class CalendarSettingsTab extends SearchableTab {
     });
   }
 
-  addWeekStartSetting(container: Fields, lang: Language): void {
-    const { moment } = window;
-    const localizedWeekdays = moment.weekdays();
-    const weekdays = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
-    const localeWeekStartNum = window._bundledLocaleWeekSpec?.dow ?? (moment.localeData() as any)._week?.dow ?? 0;
-    const localeWeekStart = moment.weekdays()[localeWeekStartNum];
-
-    const options: Record<string, string> = {
-      locale: t("settings-locale-default", lang).replace("{day}", localeWeekStart)
-    };
-    localizedWeekdays.forEach((day, i) => {
-      options[weekdays[i]] = day;
-    });
-    fieldsFor(container, this.access).field({
-      name: "settings-start-week",
-      desc: "settings-start-week-desc",
-      control: { type: "dropdown", options },
-      path: "assistant.calendar.weekStart"
-    });
-  }
-
   addLocaleOverrideSetting(container: Fields, lang: Language): void {
     const sysLocale = navigator.language?.toLowerCase();
 
@@ -605,7 +580,6 @@ export class CalendarSettingsTab extends SearchableTab {
           ...old,
           localeOverride: value
         }));
-        window.moment.locale(value === "system-default" ? sysLocale : value);
 
         // Refresh to apply locale-based defaults (like Weather city placeholder)
         this.refreshSettings();

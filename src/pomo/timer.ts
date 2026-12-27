@@ -21,7 +21,7 @@ export class Timer {
     startTime: moment.Moment; /*when currently running timer started*/
     endTime: moment.Moment;   /*when currently running timer will end if not paused*/
     mode: Mode;
-    pausedTime: number;  /*time left on paused timer, in milliseconds*/
+    pausedTime = 0;  /*time left on paused timer, in milliseconds*/
     paused: boolean;
     autoPaused: boolean;
     pomosSinceStart: number;
@@ -49,6 +49,8 @@ export class Timer {
                 return timer_type_symbol + millisecsToString(this.pausedTime); //just show the paused time
             } else if (window.moment().isSameOrAfter(this.endTime)) {
                 await this.handleTimerEnd();
+                timer_type_symbol = this.mode === Mode.Pomo ? "🍅 " : "🏖️ ";
+                if (this.paused) return timer_type_symbol + millisecsToString(this.pausedTime);
             }
 
             return timer_type_symbol + millisecsToString(this.getCountdown()); //return display value
@@ -95,8 +97,9 @@ export class Timer {
             this.cyclesSinceLastAutoStop = 0;
         } else {
             this.startTimer();
+            return;
         }
-        this.saveState();
+        await this.saveState();
     }
 
     async quitTimer(): Promise<void> {
@@ -105,13 +108,16 @@ export class Timer {
         this.endTime = window.moment(0);
         this.paused = false;
         this.pomosSinceStart = 0;
+        this.cyclesSinceLastAutoStop = 0;
+        this.pausedTime = 0;
         // Clear cache
         await this.plugin.cacheManager.updateTimer(undefined);
     }
 
     pauseTimer(): void {
+        if (this.paused || this.mode === Mode.NoTimer) return;
         this.paused = true;
-        this.pausedTime = this.getCountdown();
+        this.pausedTime = Math.max(0, this.getCountdown());
         this.saveState();
     }
 
@@ -143,19 +149,21 @@ export class Timer {
         }
 
         // Validate mode is a known enum value at runtime
-        if (typeof state.mode !== 'number' || state.mode < Mode.Pomo || state.mode > Mode.NoTimer) {
+        if (!Number.isInteger(state.mode) || state.mode < Mode.Pomo || state.mode > Mode.NoTimer) {
             console.warn("[Work Assistant] Invalid timer mode in cache, resetting:", state.mode);
             return;
         }
 
+        // Running timers in older caches omitted this field.
+        const remaining = state.paused || state.pausedTime !== undefined ? state.pausedTime : 0;
         const numericValues = [
             state.startTime,
             state.endTime,
-            state.pausedTime,
+            remaining,
             state.pomosSinceStart,
             state.cyclesSinceLastAutoStop,
         ];
-        if (numericValues.some((value) => !Number.isFinite(value)) || typeof state.paused !== 'boolean') {
+        if (remaining < 0 || numericValues.some((value) => !Number.isFinite(value)) || typeof state.paused !== 'boolean') {
             console.warn("[Work Assistant] Invalid timer state in cache, resetting");
             return;
         }
@@ -165,14 +173,14 @@ export class Timer {
         this.startTime = window.moment(state.startTime);
         this.endTime = window.moment(state.endTime);
         this.paused = state.paused;
-        this.pausedTime = state.pausedTime;
+        this.pausedTime = remaining;
         this.pomosSinceStart = state.pomosSinceStart;
         this.cyclesSinceLastAutoStop = state.cyclesSinceLastAutoStop;
 
         // Logic to handle expiration while closed
         if (!this.paused && this.mode !== Mode.NoTimer) {
             const now = window.moment();
-            if (now.isAfter(this.endTime)) {
+            if (now.isSameOrAfter(this.endTime)) {
                 await this.handleTimerEnd();
                 return;
             }

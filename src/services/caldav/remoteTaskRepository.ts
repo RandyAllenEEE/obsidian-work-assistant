@@ -39,9 +39,11 @@ export class RemoteTaskRepository {
     await this.client.connect();
     const objects = await this.client.fetchVTODOs();
     const records: RemoteTaskRecord[] = [];
+    const seen = new Set<string>();
     for (const object of objects) {
       const uid = this.mapper.extractUID(object.data);
-      if (!uid) continue;
+      if (!uid || seen.has(uid)) throw new Error("Missing or duplicate CalDAV UID");
+      seen.add(uid);
       const parsed = this.mapper.vtodoToTask(object);
       const task: CommonTask = {
         ...parsed,

@@ -49,6 +49,32 @@ describe("Timer", () => {
     } as any;
   }
 
+  test("pause, unload and legacy reload preserve the countdown and complete once", async () => {
+    jest.useFakeTimers();
+    try {
+      const plugin = createPlugin();
+      const timer = new Timer(plugin);
+      timer.startTimer(Mode.Pomo);
+      const running = plugin.cacheManager.updateTimer.mock.calls[0][0];
+      expect(running.pausedTime).toBe(0);
+      delete running.pausedTime;
+      const restored = new Timer(createPlugin(running));
+      jest.advanceTimersByTime(60000);
+      restored.pauseTimer();
+      jest.advanceTimersByTime(60000);
+      restored.pauseTimer();
+      expect(restored.pausedTime).toBe(24 * 60000);
+      const count = jest.fn();
+      plugin.wordCountStats = { incrementPomoCount: count };
+      jest.advanceTimersByTime(23 * 60000);
+      expect(await timer.setStatusBarText()).toContain("🏖");
+      await timer.setStatusBarText();
+      expect(count).toHaveBeenCalledTimes(1);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
   test("loadState ignores invalid mode values", () => {
     const plugin = createPlugin({
       mode: 99,

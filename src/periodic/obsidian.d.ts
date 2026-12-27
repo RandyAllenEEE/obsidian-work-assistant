@@ -1,5 +1,4 @@
 import "obsidian";
-import type { ILocaleOverride, IWeekStartOption } from "../calendar-ui/localization";
 
 declare module "obsidian" {
   interface IWeeklyNoteOptions {
@@ -54,8 +53,7 @@ declare module "obsidian" {
     showFrontmatter: boolean;
 
     // XXX: Added from Periodic Notes
-    localeOverride: ILocaleOverride;
-    weekStart: IWeekStartOption;
+    localeOverride: string;
   }
 
   interface FoldPosition {

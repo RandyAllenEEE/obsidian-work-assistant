@@ -295,6 +295,7 @@ export class SystemMediaMonitor extends Component {
         try {
             this.restartDelay = INITIAL_RESTART_DELAY;
             if (payload === "null") {
+                this.debouncedSave.cancel?.();
                 this.mediaStore.set(null);
                 void this.cacheManager.updateMedia({ lastUpdate: Date.now() });
                 return;
@@ -326,6 +327,7 @@ export class SystemMediaMonitor extends Component {
     }, 2000, true);
 
     stopMonitoring(): void {
+        this.debouncedSave.cancel?.();
         this.stopped = true;
         this.runGeneration++;
         this.clearRestartTimer();

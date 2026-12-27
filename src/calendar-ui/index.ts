@@ -11,4 +11,3 @@ declare global {
 
 export { Calendar };
 export type { ICalendarSource, IDot, IDayMetadata };
-export { configureGlobalMomentLocale } from "./localization";

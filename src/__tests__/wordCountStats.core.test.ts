@@ -1,3 +1,5 @@
+import { countWords } from "../wordCount";
+import { WORKER_CODE } from "../workers/worker";
 import moment from "moment";
 import WordCountStats from "../wordCountStats";
 
@@ -105,6 +107,33 @@ describe("WordCountStats core logic", () => {
     const stats = createStats();
     // hello(1) world(1) + 你好(2 chars) + abc(1) => 5
     expect(stats.countWords("hello world 你好 abc")).toBe(5);
+  });
+
+  test("worker and main thread agree, including U+4E00 and supplementary Han", () => {
+    const text = "一次测试  hello world  𠀀";
+    const worker = { postMessage: jest.fn(), onmessage: jest.fn() };
+    new Function("self", WORKER_CODE)(worker);
+    worker.onmessage({ data: { id: 1, text } });
+    expect(countWords(text)).toBe(7);
+    expect(worker.postMessage).toHaveBeenCalledWith(expect.objectContaining({ count: 7 }));
+  });
+
+  test("migration does not record the algorithm difference as new writing", () => {
+    const stats = createStats();
+    stats.settings.todaysWordCount = { A: { initial: 0, current: 1, legacy: true } };
+    stats.migrateBaseline("A.md", "一次测试", 4);
+    stats.migrateBaseline("A.md", "一次测试", 4);
+    expect(stats.settings.todaysWordCount.A).toEqual({ initial: 3, current: 4 });
+  });
+
+  test("ISO weekly statistics include Sunday and exclude the following Monday", () => {
+    const stats = createStats();
+    const sunday = moment("2027-01-03").locale("en");
+    stats.settings.dayCounts = { "2026-12-27": 90, "2026-12-28": 4, "2027-01-03": 5, "2027-01-04": 11 };
+    stats.settings.pomoCounts = { "2026-12-28": 2, "2027-01-03": 1, "2027-01-04": 6 };
+    expect(stats.getWeeklyWordCount(sunday)).toBe(9);
+    expect(stats.getWeeklyPomoCount(sunday)).toBe(3);
+    expect(stats.getWeeklyWordCount(sunday.clone().add(1, "day"))).toBe(11);
   });
 
   test("computeHash returns deterministic result", () => {

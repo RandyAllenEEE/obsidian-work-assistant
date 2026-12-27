@@ -32,7 +32,9 @@
       class:active={selectedId === getDateUID(date, "day")}
       class:adjacent-month={!date.isSame(displayedMonth, "month")}
       class:today={date.isSame(today, "day")}
-      use:actionButton={{ click: e => onClick?.(date, isMetaPressed(e)) }}
+      use:actionButton={{
+        tooltip: [date.format("YYYY-MM-DD"), metadata.dataAttributes?.["aria-label"]].filter(Boolean).join("\n"),
+        click: e => onClick?.(date, isMetaPressed(e)) }}
       on:contextmenu={onContextMenu && ((e) => onContextMenu(date, e))}
       on:pointerover={onHover &&
         ((e) => onHover(date, e.target, isMetaPressed(e)))}

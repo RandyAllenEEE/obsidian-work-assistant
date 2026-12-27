@@ -261,28 +261,6 @@ describe("CalDAV sync core", () => {
     expect(record.visible).toBe(false);
   });
 
-  test("CalDAV XML parser extracts VTODO calendar data and etags", () => {
-    const xml = `<?xml version="1.0"?>
-      <d:multistatus xmlns:d="DAV:" xmlns:cal="urn:ietf:params:xml:ns:caldav">
-        <d:response>
-          <d:href>/cal/task.ics</d:href>
-          <d:propstat>
-            <d:prop>
-              <d:getetag>&quot;abc&quot;</d:getetag>
-              <cal:calendar-data>BEGIN:VCALENDAR&#xA;BEGIN:VTODO&#xA;UID:abc&#xA;SUMMARY:Task&#xA;END:VTODO&#xA;END:VCALENDAR</cal:calendar-data>
-            </d:prop>
-          </d:propstat>
-        </d:response>
-      </d:multistatus>`;
-
-    const vtodos = CalDAVClientDirect.parseVTODOsFromXML(xml, "https://example.test");
-
-    expect(vtodos).toHaveLength(1);
-    expect(vtodos[0].url).toBe("https://example.test/cal/task.ics");
-    expect(vtodos[0].etag).toBe("abc");
-    expect(vtodos[0].data).toContain("UID:abc");
-  });
-
   test("task exclude paths support exact files, folders, and regex", () => {
     const patterns = ["Inbox/private.md", "Archive/", "/^tmp\\/.*\\.md$/"];
 

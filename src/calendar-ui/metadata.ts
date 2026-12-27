@@ -10,7 +10,7 @@ async function metadataReducer(
     classes: [],
     dataAttributes: {},
   };
-  const metas = await Promise.all(promisedMetadata);
+  const metas = await Promise.all(promisedMetadata.map(promise => promise.catch((): IDayMetadata => ({}))));
   return metas.reduce(
     (acc, meta) => ({
       classes: [...acc.classes, ...(meta.classes || [])],
@@ -29,7 +29,7 @@ export async function getDailyMetadata(
   return metadataReducer(
     sources
       .filter((source) => !!source.getDailyMetadata)
-      .map((source) => source.getDailyMetadata ? source.getDailyMetadata(date) : Promise.resolve({ dots: [], classes: [] }))
+      .map(async (source) => source.getDailyMetadata ? source.getDailyMetadata(date) : Promise.resolve({ dots: [], classes: [] }))
   );
 }
 
@@ -41,6 +41,6 @@ export async function getWeeklyMetadata(
   return metadataReducer(
     sources
       .filter((source) => !!source.getWeeklyMetadata)
-      .map((source) => source.getWeeklyMetadata ? source.getWeeklyMetadata(date) : Promise.resolve({ dots: [], classes: [] }))
+      .map(async (source) => source.getWeeklyMetadata ? source.getWeeklyMetadata(date) : Promise.resolve({ dots: [], classes: [] }))
   );
 }

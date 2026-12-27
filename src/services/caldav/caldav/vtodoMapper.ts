@@ -99,10 +99,7 @@ export class VTODOMapper {
    * @param vtodo The CalDAV calendar object containing VTODO
    */
   vtodoToTask(vtodo: CalendarObject): VTODOTaskFields {
-    const unfolded = this.unfold(vtodo.data);
-    // Extract only the VTODO section to avoid matching properties from VTIMEZONE or other components
-    const vtodoMatch = unfolded.match(/BEGIN:VTODO[\s\S]*?END:VTODO/);
-    const data = vtodoMatch ? vtodoMatch[0] : unfolded;
+    const data = this.taskProperties(vtodo.data);
 
     const customStartDate = this.extractDateProperty(data, 'X-OBSIDIAN-START-DATE');
     const customScheduledDate = this.extractDateProperty(data, 'X-OBSIDIAN-SCHEDULED-DATE');
@@ -126,14 +123,13 @@ export class VTODOMapper {
    * Extract UID from VTODO data
    */
   extractUID(data: string): string {
-    const unfolded = this.unfold(data);
-    const match = unfolded.match(/^UID:(.+)$/m);
+    const match = this.taskProperties(data).match(/^UID:(.+)$/im);
     return match ? match[1].trim() : '';
   }
 
   /** Extract the stable local source identity written by Work Assistant. */
   extractSourceId(data: string): string | null {
-    return this.extractProperty(this.unfold(data), 'X-WORK-ASSISTANT-SOURCE-ID');
+    return this.extractProperty(this.taskProperties(data), 'X-WORK-ASSISTANT-SOURCE-ID');
   }
 
   /**
@@ -143,14 +139,28 @@ export class VTODOMapper {
    */
   completeVTODO(data: string, completedDate: string): string {
     const completed = this.formatDateTimeUTC(this.toCompletedInstant(completedDate));
-    return data.replace(/BEGIN:VTODO[\s\S]*?END:VTODO/, (vtodo) => {
-      const lines = vtodo.split(/\r?\n/).filter((line) => !/^(STATUS|COMPLETED|PERCENT-COMPLETE)[;:]/i.test(line));
-      const endIndex = lines.findIndex((line) => line.trim() === 'END:VTODO');
-      const insertAt = endIndex === -1 ? lines.length : endIndex;
-      lines.splice(insertAt, 0, 'STATUS:COMPLETED', `COMPLETED:${completed}`, 'PERCENT-COMPLETE:100');
-      const newline = data.includes('\r\n') ? '\r\n' : '\n';
-      return lines.join(newline);
-    });
+    const { start, end, fields } = this.taskSection(data);
+    const retained = fields.filter(field => !/^(STATUS|COMPLETED|PERCENT-COMPLETE)[;:]/i.test(field));
+    const newline = data.includes('\r\n') ? '\r\n' : '\n';
+    const status = ['STATUS:COMPLETED', 'COMPLETED:' + completed, 'PERCENT-COMPLETE:100'];
+    return data.slice(0, start) + [...retained, ...status].join(newline) + newline + data.slice(end);
+  }
+
+  // VALARM has its own DESCRIPTION, UID and status fields. Retain the
+  // original nested component and sibling exceptions byte-for-byte.
+  private taskSection(data: string) {
+    const todo = /^BEGIN:VTODO\r?\n([\s\S]*?)^END:VTODO\r?$/im.exec(data);
+    if (!todo) throw new Error("Invalid VTODO component");
+    const content = todo[1];
+    const start = todo.index + todo[0].indexOf('\n') + 1;
+    const child = content.search(/^BEGIN:/im);
+    const end = start + (child < 0 ? content.length : child);
+    const fields = data.slice(start, end).replace(/\r?\n$/, '').split(/\r?\n(?![ \t])/);
+    return { start, end, fields };
+  }
+
+  private taskProperties(data: string): string {
+    return this.unfold(this.taskSection(data).fields.join('\n'));
   }
 
   /**
@@ -255,7 +265,7 @@ export class VTODOMapper {
    * Extract a simple property value from iCalendar data
    */
   private extractProperty(data: string, property: string): string | null {
-    const regex = new RegExp(`^${property}[;:](.+)$`, 'm');
+    const regex = new RegExp(`^${property}[;:](.+)$`, 'im');
     const match = data.match(regex);
 
     if (match) {
@@ -276,7 +286,7 @@ export class VTODOMapper {
    * Used for DESCRIPTION and other text properties where colons are valid content.
    */
   private extractRawProperty(data: string, property: string): string | null {
-    const regex = new RegExp(`^${property}:(.+)$`, 'm');
+    const regex = new RegExp(`^${property}(?:;[^:\\r\\n]*)?:(.+)$`, 'im');
     const match = data.match(regex);
     if (!match) return null;
     return this.unescapeText(match[1].trim());

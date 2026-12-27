@@ -1,58 +1,51 @@
 <script lang="ts">
+  import { onMount } from "svelte";
   import { actionButton } from "src/ui/nativeControls";
   import { settings, pluginCache } from "../ui/stores";
-  import { setIcon } from "obsidian";
-  import { onMount } from "svelte";
-  import type { WeatherWarning } from "./QWeatherService";
+  import { t } from "../i18n";
+  import type { QWeatherService } from "./QWeatherService";
 
-  let activeWarnings: WeatherWarning[] = [];
-
-  $: {
-    const cache = $pluginCache.weather;
-    if (cache && cache.warningData && Array.isArray(cache.warningData)) {
-      const dismissed = cache.dismissedWarningIds || [];
-      activeWarnings = cache.warningData.filter(
-        (w: WeatherWarning) => !dismissed.includes(w.id),
-      );
-    } else {
-      activeWarnings = [];
-    }
-  }
-
-  export let weatherService: any; // Type QWeatherService
-
-  function handleDismiss(e: MouseEvent, id: string) {
-    e.stopPropagation();
-    if (weatherService) {
-      weatherService.dismissWarning(id);
-    }
-  }
+  export let weatherService: QWeatherService;
+  let now = Date.now();
+  onMount(() => {
+    const timer = window.setInterval(() => now = Date.now(), 60_000);
+    return () => window.clearInterval(timer);
+  });
+  $: cache = $settings.assistant.weather.warnings &&
+    $pluginCache.weather?.locationName?.trim() === $settings.assistant.weather.city?.trim()
+    ? $pluginCache.weather : undefined;
+  $: active = cache?.feedLanguages?.alerts ? (cache.warningData ?? []).filter(w => Date.parse(w.endTime) > now) : [];
+  $: visible = active.filter(w => !cache?.dismissedWarningIds?.includes(w.id));
+  $: unavailable = cache?.failures?.alerts || (cache?.lastWarningFetch && now - cache.lastWarningFetch > 30 * 60_000);
 </script>
 
-{#if activeWarnings.length > 0}
+{#if unavailable}
+  <div class="wa-weather-status" role="status">{t("weather-alerts-failed")}</div>
+{:else if cache?.feedLanguages?.alerts && cache.lastWarningFetch && !active.length}
+  <div class="wa-weather-source">{t("weather-empty")}</div>
+{/if}
+{#if visible.length}
   <div class="warning-banner">
-    <div class="warning-header">
-      <span class="warning-icon">⚠️</span>
-      <span class="warning-title">Weather Warning</span>
-    </div>
-
-    <div class="warning-content">
-      {#each activeWarnings as warning}
-        <div class="warning-item">
-          <span
-            class="warning-level"
-            style="background-color: {warning.severityColor || '#ff0000'}"
-            >{warning.level}</span
-          >
-          <span class="warning-text" title={warning.text}
-            >{warning.typeName}: {warning.title}</span
-          >
-          <span class="dismiss-btn"
-            use:actionButton={{ click: e => handleDismiss(e, warning.id), label: "Dismiss", icon: "x" }}
-          ></span>
-        </div>
-      {/each}
-    </div>
+    <div class="warning-header">{t("weather-alerts")} · {cache.locationName}</div>
+    {#each visible as warning (warning.id)}
+      <div class="warning-item">
+        <details>
+          <summary>{warning.title}</summary>
+          <div>{warning.text}</div>
+          {#if warning.instruction}<div>{warning.instruction}</div>{/if}
+        </details>
+        <span class="dismiss-btn"
+          use:actionButton={{ click: () => weatherService?.dismissWarning(warning.id), label: t("weather-dismiss"), icon: "x" }}
+        ></span>
+      </div>
+      <div class="wa-weather-source">{warning.sender} · {warning.pubTime}</div>
+    {/each}
+  </div>
+{/if}
+{#if cache?.feedLanguages?.alerts && cache.lastWarningFetch && (visible.length || !active.length)}
+  <div class="wa-weather-source">{t("weather-source")} · {t("weather-last-update")}
+    {new Date(cache.lastWarningFetch).toLocaleString(undefined, { timeZone: cache.timeZone })}
+    {#each cache.attributions?.alerts || [] as source}<div>{source}</div>{/each}
   </div>
 {/if}
 
@@ -83,21 +76,6 @@
     padding: 6px 8px;
     border-radius: 6px;
     font-size: 0.85em;
-  }
-  .warning-level {
-    color: white;
-    padding: 1px 6px;
-    border-radius: 4px;
-    font-size: 0.8em;
-    font-weight: bold;
-    text-transform: uppercase;
-  }
-  .warning-text {
-    flex: 1;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    color: var(--text-normal);
   }
   .dismiss-btn {
     background: none;

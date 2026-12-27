@@ -1,7 +1,7 @@
 import { commitSettings } from "./utils/settings/save-queue";
 import { settingsWriter, watchExit, reportApplyError } from "./utils/settings/lifecycle";
-import type { Moment, WeekSpec } from "moment";
-import { Plugin, addIcon, debounce, TFile, Platform } from "obsidian";
+import type { Moment } from "moment";
+import { Plugin, Notice, addIcon, debounce, TFile, Platform } from "obsidian";
 import type { App, ViewState, WorkspaceLeaf } from "obsidian";
 import type { Writable } from "svelte/store";
 
@@ -59,7 +59,6 @@ import { TaskSyncManager } from "./services/caldav/TaskSyncManager";
 declare global {
   interface Window {
     app: App;
-    _bundledLocaleWeekSpec: WeekSpec;
   }
 }
 
@@ -118,6 +117,8 @@ function normalizePositiveInteger(value: number, fallback: number, minimum = 1):
 
 function normalizeSettings(value: ISettings): ISettings {
   const normalized = deepClone(value);
+  Reflect.deleteProperty(normalized.assistant.calendar, "weekStart");
+  Reflect.deleteProperty(normalized, "weekStart");
   normalized.pomodoro.work = normalizePositiveInteger(normalized.pomodoro.work, defaultSettings.pomodoro.work);
   normalized.pomodoro.shortBreak = normalizePositiveInteger(normalized.pomodoro.shortBreak, defaultSettings.pomodoro.shortBreak);
   normalized.pomodoro.longBreak = normalizePositiveInteger(normalized.pomodoro.longBreak, defaultSettings.pomodoro.longBreak);
@@ -482,12 +483,6 @@ export default class CalendarPlugin extends Plugin {
         finalSettings.localeOverride = oldLocale;
       }
 
-      // Migration: weekStart and shouldConfirmBeforeCreate (Moved to assistant.calendar)
-      const oldWeekStart = (loadedData as Record<string, any>).weekStart;
-      if (oldWeekStart && finalSettings.assistant.calendar.weekStart === "locale") {
-        finalSettings.assistant.calendar.weekStart = oldWeekStart;
-      }
-
       const oldConfirm = (loadedData as Record<string, any>).shouldConfirmBeforeCreate;
       if (oldConfirm !== undefined && oldConfirm !== null) {
         finalSettings.assistant.calendar.shouldConfirmBeforeCreate = oldConfirm;
@@ -590,8 +585,7 @@ export default class CalendarPlugin extends Plugin {
       if (this.stopped) return;
     }
 
-    const periodicChanged = !settingsEqual(previous.periodicNotes, next.periodicNotes)
-      || previous.assistant.calendar.weekStart !== next.assistant.calendar.weekStart;
+    const periodicChanged = !settingsEqual(previous.periodicNotes, next.periodicNotes);
     if (periodicChanged) {
       this.configurePeriodicNotes();
       this.app.workspace.trigger("periodic-notes:settings-updated");
@@ -679,6 +673,10 @@ export default class CalendarPlugin extends Plugin {
     date: Moment
   ): Promise<TFile | null> {
     if (!this.options.periodicNotes.enabled) return null;
+    if (granularity === "week" && this.cache?.hasWeekConflict(date)) {
+      new Notice(t("weekly-note-conflict"));
+      return null;
+    }
     const { options, day, destination } = capturePeriodicNote(this.options, granularity, date);
     const inFlight = this.periodicNoteCreations.get(destination);
     if (inFlight) return inFlight;
@@ -742,6 +740,14 @@ export default class CalendarPlugin extends Plugin {
     if (this.stopped || !this.options.periodicNotes.enabled) return null;
     const destPath = await getPeriodicNoteCreationPath(this.app, options, granularity, date);
     if (this.stopped || !this.options.periodicNotes.enabled) return null;
+    if (granularity === "week") {
+      if (this.cache?.hasWeekConflict(date)) {
+        new Notice(t("weekly-note-conflict"));
+        return null;
+      }
+      const indexed = this.cache?.getPeriodicNote(granularity, date);
+      if (indexed) return indexed;
+    }
     const existing = this.app.vault.getAbstractFileByPath(destPath);
     if (existing instanceof TFile) return existing;
     try {
@@ -802,7 +808,8 @@ export default class CalendarPlugin extends Plugin {
         const uid = getDateUID(meta.date, "day");
         dailyData[uid] = file;
       } else if (meta.granularity === "week") {
-        const uid = getDateUID(meta.date, "week");
+        if (this.cache?.hasWeekConflict(meta.date)) return;
+        const uid = meta.date.format("GGGG-[W]WW");
         weeklyData[uid] = file;
       }
     });

@@ -1,4 +1,4 @@
-import type { Moment } from "moment";
+import type { Locale, Moment } from "moment";
 
 import type { IMonth, IWeek } from "./types";
 
@@ -10,10 +10,12 @@ export function isMetaPressed(e: MouseEvent | KeyboardEvent): boolean {
   return isMacOS() ? e.metaKey : e.ctrlKey;
 }
 
-export function getDaysOfWeek(..._args: unknown[]): { full: string; short: string }[] {
-  const full = window.moment.weekdaysShort(true);
-  const short = window.moment.weekdaysMin(true);
-  return full.map((f, i) => ({ full: f, short: short[i] }));
+export function getDaysOfWeek(today = window.moment(), locale: Locale = today.localeData()): { full: string; short: string }[] {
+  const monday = today.clone().startOf("isoWeek");
+  return Array.from({ length: 7 }, (_, i) => {
+    const day = monday.clone().add(i, "days");
+    return { full: locale.weekdaysShort(day), short: locale.weekdaysMin(day) };
+  });
 }
 
 export function isWeekend(date: Moment): boolean {
@@ -21,7 +23,7 @@ export function isWeekend(date: Moment): boolean {
 }
 
 export function getStartOfWeek(days: Moment[]): Moment {
-  return days[0].weekday(0);
+  return days[0].clone().startOf("isoWeek");
 }
 
 /**
@@ -29,19 +31,16 @@ export function getStartOfWeek(days: Moment[]): Moment {
  * the calendar view.
  */
 export function getMonth(displayedMonth: Moment, ..._args: unknown[]): IMonth {
-  const locale = window.moment().locale();
   const month = [];
   let week: IWeek;
 
-  const startOfMonth = displayedMonth.clone().locale(locale).date(1);
-  const startOffset = startOfMonth.weekday();
-  let date: Moment = startOfMonth.clone().subtract(startOffset, "days");
+  let date = displayedMonth.clone().startOf("month").startOf("isoWeek");
 
   for (let _day = 0; _day < 42; _day++) {
     if (_day % 7 === 0) {
       week = {
         days: [],
-        weekNum: date.week(),
+        weekNum: date.isoWeek(),
       };
       month.push(week);
     }

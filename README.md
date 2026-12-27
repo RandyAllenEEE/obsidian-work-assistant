@@ -2,6 +2,19 @@
 
 Requires Obsidian 1.13.4 or later for native, searchable settings.
 
+## Unreleased changes
+
+- Click a task title or activate it with Enter or Space to expand read-only notes, dates, priority and tags. Only the checkbox requests completion.
+- Calendar rows, weekly notes, timeline navigation, task markers and statistics now use ISO 8601 weeks from Monday through Sunday. Hover or focus a day or week to see its statistics.
+- Weather uses the current QWeather APIs and the selected city's time zone. Current conditions, hourly forecasts, daily forecasts and alerts refresh independently.
+- Chinese text is counted character by character, including runs starting with 一. The editor, background worker and calendar use the same counter. Running timers can recover their previous state, and a paused timer keeps its remaining duration on unload.
+
+### Upgrading existing vaults
+
+The plugin ignores the old `weekStart` preference. The weekly format defaults to `GGGG-[W]WW`. Legacy `gggg-[W]ww` and `gg[W]ww` patterns use the same ISO numbering while preserving their widths and separators. For example, 2026-12-28 through 2027-01-03 all resolve to `2026-W53`. The following Monday starts `2027-W01`. Existing notes and private templates stay in place. If multiple notes match one week, or a weekly template's Monday conflicts with its filename, check the dates before creating another note.
+
+Historical columns in `stats.md` are preserved. A Markdown comment tracks which of today's older baselines still need conversion. On the first reading of a tracked note the counter adjusts its baseline for the algorithm change.
+
 ## What's New in v5.0.1
 
 Edit a heatmap range and preview the next threshold before saving. Choose periodic note templates from your vault and manage weather and CalDAV secrets through Obsidian.
@@ -119,11 +132,17 @@ Your time management command center.
 -   **Lightning Fast Response**: Optimized thumbnail caching and polling mechanisms, many times faster than traditional solutions.
 
 ### 🌤️ 6. Weather Service
--   **Integrated Weather Data**: Provides real-time weather information display.
--   **QWeather Integration**: Utilizes QWeather API for accurate forecasts.
--   **Customizable Display**: Configurable refresh intervals and location settings.
+Select the API Host and API Key secret IDs in Obsidian and enter a city or location ID. Use the HTTPS host from the QWeather console. The key travels in the [authentication header](https://dev.qweather.com/docs/configuration/authentication/). [City lookup](https://dev.qweather.com/docs/api/geoapi/city-lookup/) supplies coordinates and the time zone without requesting device location.
+
+The panel uses [current conditions](https://dev.qweather.com/docs/api/weather/weather-current/), [24 hourly forecasts](https://dev.qweather.com/docs/api/weather/weather-hourly-forecast/), [three daily forecasts](https://dev.qweather.com/docs/api/weather/weather-daily-forecast/) and optional [weather alerts](https://dev.qweather.com/docs/api/warning/weather-alert/). A failed refresh leaves same-city data visible with a timestamp. An alert service error is shown separately from an all-clear. Use the refresh button to retry. Authorization or rate-limit errors pause requests to the affected feed for 15 minutes.
 
 ### ✅ 7. Tasks & CalDAV Sync
+
+The Obsidian tag matches a complete tag, ignoring case. With `#sync`, tasks tagged only `#syncing` or `#sync/course` stay local. Set `#sync/course` to match that exact nested tag. A blank filter allows all otherwise eligible tasks. A lone `#` matches none. The Tasks global filter cannot bypass this check. Earlier substring matches under that filter keep their association paused until the exact tag is present.
+
+The integration uses native DAV XML parsing. Incomplete queries stop reconciliation to protect existing links. Both recurrence orders supported by Tasks keep the old ID and note block on the completed occurrence. New occurrences receive their own ID.
+
+
 -   **Obsidian Tasks Runtime Dependency**: Reads tasks from the Obsidian Tasks plugin cache and uses its toggle API for completions.
 -   **Single CalDAV Calendar**: Configure one CalDAV server/calendar pair. A live server query is the sole source for sidebar tasks.
 -   **One-Way Creation, Coordinated Completion**: Eligible local tasks are published once. Third-party CalDAV tasks are displayed but never written into Markdown; only completion can propagate for an existing association.
@@ -203,13 +222,13 @@ This project is built upon the excellent work of the open-source community. We e
 1.  **[Liam Cain](https://github.com/liamcain)** - Creator of **calendar-plugin** and **periodic-notes**
     *   The core logic of our calendar view and periodic notes management functionality deeply integrates his pioneering work.
     
-2.  **[Richardsl](https://github.com/Richardsl/heatmap-calendar-obsidiane)** - Creator of **heatmap-calendar-obsidian**
+2.  **[Richardsl](https://github.com/Richardsl/heatmap-calendar-obsidian)** - Creator of **heatmap-calendar-obsidian**
     *   Provided core inspiration for our high-performance background word count and heatmap rendering.
 
 3.  **[josecoelho](https://github.com/josecoelho/obsidian-tasks-caldav)** - Creator of **obsidian-tasks-caldav**
     *   The CalDAV task integration in Work Assistant is implemented with sincere appreciation for this project's ideas around VTODO mapping and Obsidian Tasks integration.
 
-It is their open-source spirit that makes this tool possible.
+The current changes draw on [Tasks CalDAV 1.7.0](https://github.com/josecoelho/obsidian-tasks-caldav/releases/tag/1.7.0), the [Tasks priority definitions](https://github.com/obsidian-tasks-group/obsidian-tasks/blob/8.8.0/src/Task/Priority.ts) and [Better Word Count](https://github.com/lukeleppan/better-word-count).
 
 ## 📜 License
 

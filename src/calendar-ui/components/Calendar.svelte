@@ -72,7 +72,7 @@
 <div id="calendar-container" class="container" class:is-mobile={isMobile}>
   <Nav
     {today}
-    {displayedMonth}
+    displayedMonth={displayedMonth.clone().locale(today.locale())}
     {incrementDisplayedMonth}
     {decrementDisplayedMonth}
     {resetDisplayedMonth}
