@@ -1,7 +1,7 @@
 export default {
   // Plugin info
   "plugin-name": "工作助手",
-  "plugin-description": "带有字数统计的日历视图，用于您的日常笔记",
+  "plugin-description": "在日历中管理周期笔记与 CalDAV 待办，查看写作统计、番茄钟和天气。",
 
   // Commands
   "command-open-view": "打开视图",
@@ -108,8 +108,8 @@ export default {
   "settings-word-count-ignored-files-desc": "不进行字数统计的文件或文件夹列表（每行一个）。支持精确路径和正则表达式匹配。路径基于obsidian库根目录。",
 
   // Settings - Advanced
-  "settings-override-locale": "覆盖区域设置：",
-  "settings-override-locale-desc": "如果您想使用与默认不同的区域设置，请设置此项",
+  "settings-override-locale": "语言和地区",
+  "settings-override-locale-desc": "选择日历的地区格式。插件界面支持简体中文和英文。",
 
   // Settings - Placeholders
   "placeholder-min-value": "最小值",
@@ -310,6 +310,6 @@ export default {
   "settings-word-count-status-bar-desc": "在状态栏显示字数统计",
   "settings-word-count-heatmap-desc": "在日历视图上显示字数统计强度",
   "settings-requires-calendar-view": "需要日历视图",
-  "settings-locale-default": "区域默认 ({day})",
+  "settings-locale-default": "跟随 Obsidian",
   "settings-calendar-view-title-desc": "日历视图",
 }

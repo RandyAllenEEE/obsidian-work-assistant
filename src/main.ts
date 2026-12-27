@@ -50,6 +50,7 @@ import type { ISettings } from "./settings";
 import CalendarView from "./view";
 import WordCountStats from "./wordCountStats";
 import { t, getLanguage, setLanguageOverride } from "./i18n";
+import { bindPluginInfo } from "./i18n/pluginInfo";
 import type { Language } from "./i18n";
 import { Timer, Mode } from "./pomo/timer";
 import { StatusBarPlayer } from "./ui/StatusBarPlayer";
@@ -117,6 +118,8 @@ function normalizePositiveInteger(value: number, fallback: number, minimum = 1):
 
 function normalizeSettings(value: ISettings): ISettings {
   const normalized = deepClone(value);
+  Reflect.deleteProperty(normalized.assistant.calendar, "localeOverride");
+  Reflect.deleteProperty(normalized.assistant, "localeOverride");
   Reflect.deleteProperty(normalized.assistant.calendar, "weekStart");
   Reflect.deleteProperty(normalized, "weekStart");
   normalized.pomodoro.work = normalizePositiveInteger(normalized.pomodoro.work, defaultSettings.pomodoro.work);
@@ -238,11 +241,13 @@ export default class CalendarPlugin extends Plugin {
     // Actually, store init value is probably used.
 
     await this.loadOptions();
+    const refreshPluginInfo = bindPluginInfo(this);
 
     this.register(
       settings.subscribe((value) => {
         this.options = value;
         setLanguageOverride(value.localeOverride);
+        refreshPluginInfo(this.settingsTab);
       })
     );
     this.appliedOptions = deepClone(this.options);
@@ -295,6 +300,7 @@ export default class CalendarPlugin extends Plugin {
     }
 
     this.settingsTab = new CalendarSettingsTab(this.app, this);
+    refreshPluginInfo(this.settingsTab);
     this.addSettingTab(this.settingsTab);
 
     this.registerInterval(
@@ -479,7 +485,7 @@ export default class CalendarPlugin extends Plugin {
 
       // Migration: Locale Override (Moved from assistant.calendar -> assistant -> root)
       const oldLocale = (loadedData.assistant?.calendar?.localeOverride) || (loadedData.assistant?.localeOverride);
-      if (oldLocale && oldLocale !== "system-default" && finalSettings.localeOverride === "system-default") {
+      if (typeof oldLocale === "string" && oldLocale && !loadedData.localeOverride) {
         finalSettings.localeOverride = oldLocale;
       }
 

@@ -1,5 +1,14 @@
 # Release notes
 
+## 5.1.0
+
+- Find **工作助手** in the Chinese settings sidebar and installed plugins list. Use **Language and region** to switch languages or follow Obsidian. The plugin ID remains `obsidian-work-assistant`.
+- Use ISO 8601 weeks throughout the calendar, periodic notes and weekly statistics. Weeks run Monday to Sunday. The old first-day setting is retired. Legacy weekly filename patterns remain supported.
+- Expand a task title to read its details. Only the checkbox completes a task. CalDAV publication matches whole tags, so `#sync` excludes `#sync/course` and `#syncing`. Partial DAV reports stop reconciliation.
+- Use QWeather v1 for current, hourly and daily forecasts and alerts. Show the city's local dates, keep valid cached data on errors and distinguish a failed alert check from an all-clear.
+- Count Chinese characters consistently across the editor, worker and calendar. Retain historical writing statistics and preserve paused Pomodoro time across reloads.
+- Requires Obsidian 1.13.4 or later. Keep existing settings, task state and customized templates when upgrading.
+
 ## 5.0.1
 
 - Edit word count ranges in a native dialog. Changing an upper bound updates the next lower bound. The final range stays open-ended.
@@ -18,3 +27,11 @@
 
 - Use compact native-style settings rows and consistent disclosure controls.
 - Show Windows Media Control as a standalone switch row.
+
+## 4.5.1
+
+- Initialize local views and commands before remote task discovery. Defer the first task query until the layout is ready.
+
+## 4.5.0
+
+- Use CalDAV as the source for the sidebar. Publish eligible local tasks once and coordinate completion without copying remote tasks into notes.

@@ -96,7 +96,8 @@ export function parseHourly(data: ResponseData): HourlyForecast[] {
         const probability = hour.precipitation?.probability;
         return { fxTime: timestamp(hour.forecastTime), temp: celsius(hour.temperature),
             text: required(hour.condition.text), icon: required(hour.condition.code),
-            pop: Number.isFinite(probability) ? String(Math.round(probability * 100)) : undefined };
+            pop: Number.isFinite(probability) && probability >= 0 && probability <= 1
+                ? String(Math.round(probability * 100)) : undefined };
     });
 }
 
@@ -110,7 +111,10 @@ export function parseDaily(data: ResponseData, timeZone: string): DailyForecast[
 }
 
 export function parseAlerts(data: ResponseData, now: number): WeatherWarning[] {
-    if (data.metadata?.zeroResult === true && !data.alerts?.length) return [];
+    if (data.metadata?.zeroResult === true) {
+        if (data.alerts === undefined || (Array.isArray(data.alerts) && data.alerts.length === 0)) return [];
+        throw new Error("Inconsistent alert response");
+    }
     if (!Array.isArray(data.alerts) || (!data.alerts.length && data.metadata?.zeroResult === false)) {
         throw new Error("Incomplete alert response");
     }

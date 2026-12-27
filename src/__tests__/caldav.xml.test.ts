@@ -1,5 +1,7 @@
 /** @jest-environment jsdom */
 jest.mock("obsidian", () => ({ requestUrl: jest.fn() }));
+import { TextEncoder } from "node:util";
+import type { HttpRequest } from "../services/caldav/caldav/httpClient";
 import { CalDAVClientDirect } from "../services/caldav/caldav/calDAVClientDirect";
 import { VTODOMapper } from "../services/caldav/caldav/vtodoMapper";
 
@@ -46,4 +48,54 @@ test("discovery honors namespaces, encoded hrefs, CDATA and relative calendar pa
     { displayName: "R&D", url: "https://example.test/home/work/", supportsVTODO: true },
   ]);
   expect(() => parse(report(record.replace("/cal/task.ics", "https://other.test/a.ics")))).toThrow();
+});
+
+function server() {
+  Object.assign(globalThis, { TextEncoder });
+  const prop = (value: string, path: string) => report(
+    "<d:response><d:href>" + path + "</d:href><d:propstat><d:prop>" + value +
+    "</d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>");
+  const respond = (text: string, status = 207) => ({ text, status, headers: {} });
+  const request = jest.fn(async (_request: HttpRequest) => respond("", 204))
+    .mockResolvedValueOnce(respond(prop("<d:current-user-principal><d:href>/user/</d:href></d:current-user-principal>", "/")))
+    .mockResolvedValueOnce(respond(prop("<c:calendar-home-set><d:href>/home/</d:href></c:calendar-home-set>", "/user/")))
+    .mockResolvedValueOnce(respond(prop("<d:resourcetype><c:calendar/></d:resourcetype>" +
+      '<d:displayname>工作</d:displayname><c:supported-calendar-component-set><c:comp name="VTODO"/>' +
+      "</c:supported-calendar-component-set>", "work/")));
+  const client = new CalDAVClientDirect({
+    serverUrl: "https://example.test/dav/", username: "测试", password: "demo", calendarName: "工作",
+  }, { request });
+  return { client, request, respond };
+}
+
+test("discovers a task calendar, fetches and conditionally updates or creates without blind retries", async () => {
+  const { client, request, respond } = server();
+  request.mockResolvedValueOnce(respond(report(record.replace("/cal/task.ics", "task.ics"))));
+  await client.connect();
+  await client.connect();
+  const [task] = await client.fetchVTODOs();
+  const updated = new VTODOMapper().completeVTODO(task.data, "2026-12-28");
+  await client.updateVTODO(task, updated);
+  await client.createVTODO(task.data, "new");
+  const calls = request.mock.calls.map(([call]) => call);
+  expect(calls.map(call => [call.method, new URL(call.url).pathname])).toEqual([
+    ["PROPFIND", "/.well-known/caldav"], ["PROPFIND", "/user/"], ["PROPFIND", "/home/"],
+    ["REPORT", "/home/work/"], ["PUT", "/home/work/task.ics"], ["PUT", "/home/work/new.ics"],
+  ]);
+  expect(calls[4].body).toContain("STATUS:COMPLETED");
+  expect(calls[4].headers["If-Match"]).toBe('"abc"');
+  expect(calls[5].headers["If-None-Match"]).toBe("*");
+  request.mockResolvedValueOnce(respond("", 412));
+  await expect(client.updateVTODO(task, updated)).rejects.toThrow("412");
+  expect(request).toHaveBeenCalledTimes(7);
+});
+
+test.each([404, 410])("a missing calendar (%s) invalidates discovery instead of returning zero tasks", async status => {
+  const { client, request, respond } = server();
+  await client.connect();
+  request.mockResolvedValueOnce(respond("", status));
+  await expect(client.fetchVTODOs()).rejects.toThrow(String(status));
+  expect(client.isConnected()).toBe(false);
+  await expect(client.fetchVTODOs()).rejects.toThrow("Not connected");
+  expect(request).toHaveBeenCalledTimes(4);
 });

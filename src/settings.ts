@@ -562,13 +562,13 @@ export class CalendarSettingsTab extends SearchableTab {
   }
 
   addLocaleOverrideSetting(container: Fields, lang: Language): void {
-    const sysLocale = navigator.language?.toLowerCase();
-
     const options: Record<string, string> = {
-      "system-default": t("settings-locale-default", lang).replace("{day}", sysLocale)
+      "system-default": t("settings-locale-default", lang),
+      "zh-cn": "简体中文",
+      en: "English",
     };
     window.moment.locales().forEach((locale) => {
-      options[locale] = locale;
+      options[locale] ??= locale;
     });
     container.field(
       "settings-override-locale",

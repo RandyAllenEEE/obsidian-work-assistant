@@ -1,6 +1,6 @@
 import { requestUrl } from "obsidian";
 import { QWeatherService } from "../weather/QWeatherService";
-import { cityTomorrow, parseAlerts, parseCurrent } from "../weather/forecast";
+import { cityTomorrow, parseAlerts, parseCurrent, parseHourly, parsePlace } from "../weather/forecast";
 import { setLanguageOverride } from "../i18n";
 import { showNotification } from "../utils/notifications";
 import type { WeatherCache } from "../ui/stores";
@@ -172,4 +172,30 @@ test("a failed hourly feed retains the old forecast without invalidating current
   expect(cache.lastHourlyFetch).toBe(previous);
   expect(cache.lastWeatherFetch).toBe(Date.now());
   expect(cache.failures).toEqual({ hourly: "unavailable" });
+});
+
+test.each([
+  ["2026-03-08T04:30Z", "2026-03-08"],
+  ["2026-11-01T04:30Z", "2026-11-02"],
+])("tomorrow is a local calendar day across DST at %s", (instant, expected) => {
+  expect(cityTomorrow(Date.parse(instant), "America/New_York")).toBe(expected);
+});
+
+test.each([{ lat: "91" }, { lon: "-181" }, { lat: " " }, { tz: "wrong/zone" }])(
+  "rejects bad city metadata %p", patch => {
+    expect(() => parsePlace({ code: "200", location: [{ ...place, ...patch }] })).toThrow();
+  });
+
+test.each([[0, "0"], [1, "100"], [1.3, undefined], [-1, undefined]] as const)(
+  "only valid hourly probabilities are displayed (%p)", (probability, expected) => {
+    const [hour] = parseHourly({ hours: [{ forecastTime: now, condition, temperature, precipitation: { probability } }] });
+    expect(hour.pop).toBe(expected);
+  });
+
+test("only unambiguous empty responses clear warnings", () => {
+  const metadata = { zeroResult: true };
+  expect(parseAlerts({ metadata }, Date.now())).toEqual([]);
+  expect(() => parseAlerts({ metadata, alerts: {} as never }, Date.now())).toThrow();
+  expect(() => parseAlerts({ metadata, alerts: [alert] }, Date.now())).toThrow();
+  expect(() => parseAlerts({ metadata: { zeroResult: false }, alerts: [] }, Date.now())).toThrow();
 });

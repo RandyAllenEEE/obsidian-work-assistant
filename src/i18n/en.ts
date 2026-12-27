@@ -1,7 +1,7 @@
 export default {
   // Plugin info
   "plugin-name": "Work Assistant",
-  "plugin-description": "Calendar view with word count statistics for your daily notes",
+  "plugin-description": "Manage periodic notes and CalDAV tasks in the calendar, track writing and Pomodoro sessions, and check the weather.",
 
   // Commands
   "command-open-view": "Open view",
@@ -108,8 +108,8 @@ export default {
   "settings-word-count-ignored-files-desc": "List of files or folders to exclude from word count (one per line). Supports exact paths and regex patterns. Paths are relative to vault root.",
 
   // Settings - Advanced
-  "settings-override-locale": "Override locale:",
-  "settings-override-locale-desc": "Set this if you want to use a locale different from the default",
+  "settings-override-locale": "Language and region",
+  "settings-override-locale-desc": "Choose a calendar locale. The interface supports English and Simplified Chinese.",
 
   // Settings - Placeholders
   "placeholder-min-value": "Min value",
@@ -311,6 +311,6 @@ export default {
   "settings-word-count-status-bar-desc": "Show word count in the status bar",
   "settings-word-count-heatmap-desc": "Show word count intensity on the Calendar View",
   "settings-requires-calendar-view": "Requires Calendar View",
-  "settings-locale-default": "Locale default ({day})",
+  "settings-locale-default": "Follow Obsidian",
   "settings-calendar-view-title-desc": "Calendar view",
 }

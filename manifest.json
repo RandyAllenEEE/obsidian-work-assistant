@@ -1,8 +1,8 @@
 {
   "id": "obsidian-work-assistant",
   "name": "Work Assistant",
-  "description": "A comprehensive productivity companion combining Calendar, Periodic Notes, and Word Count Heatmap features.",
-  "version": "5.0.1",
+  "description": "Manage periodic notes and CalDAV tasks in the calendar, track writing and Pomodoro sessions, and check the weather.",
+  "version": "5.1.0",
   "author": "Randy Allen",
   "authorUrl": "https://github.com/RandyAllenEEE",
   "isDesktopOnly": false,
