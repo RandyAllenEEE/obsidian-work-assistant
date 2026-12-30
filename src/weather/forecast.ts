@@ -140,3 +140,18 @@ export function parseAlerts(data: ResponseData, now: number): WeatherWarning[] {
     }
     return [...active.values()].filter(alert => !removed.has(alert.id));
 }
+
+// The API commonly supplies the same attribution link for every feed. Use
+// that URL as the provider link and keep other providers' statements intact.
+export function weatherCredits(
+    sources: Partial<Record<Feed, string[]>> | undefined,
+    forecast: boolean,
+    alerts: boolean
+): { href: string; extra: string[] } {
+    const feeds: Feed[] = forecast ? ["current", "hourly", "daily"] : [];
+    if (alerts) feeds.push("alerts");
+    const extra = new Set(feeds.flatMap(feed => sources?.[feed] ?? []));
+    const href = "https://developer.qweather.com/attribution.html";
+    extra.delete(href);
+    return { href, extra: [...extra] };
+}

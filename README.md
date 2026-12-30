@@ -16,7 +16,7 @@ For installations still using `work-assistant`, keep a single plugin folder unde
 
 ## Calendar and periodic notes
 
-Enable daily, weekly, monthly, quarterly or yearly notes and choose folders, filename formats and templates. With calendar linkage enabled, select a day or week number to open its note. Hover or focus a date or week for statistics.
+Enable daily, weekly, monthly, quarterly or yearly notes and choose folders, filename formats and templates. With calendar linkage enabled, select a day or week number to open its note. Hover or focus a date or week for statistics. The header shows `YYYY/MM` in one row. Select the year or month separately to open its note.
 
 All weeks run **Monday through Sunday**. The week containing January 4 is ISO week 1. Calendar rows, navigation, weekly notes, task markers and statistics use the same seven dates. For example, December 28, 2026 through January 3, 2027 belong to `2026-W53`. January 4 begins `2027-W01`.
 
@@ -42,7 +42,7 @@ Incomplete DAV reports stop reconciliation. An optional Obsidian link in a publi
 
 Store the HTTPS API Host and API Key from your QWeather console as Obsidian secrets. Select both secret IDs and enter a city name or location ID. Use the host alone, without an endpoint path. The key is sent in an [authentication header](https://dev.qweather.com/docs/configuration/authentication/). [City lookup](https://dev.qweather.com/docs/api/geoapi/city-lookup/) supplies the coordinates and time zone. The plugin does not request device location.
 
-[Current weather](https://dev.qweather.com/docs/api/weather/weather-current/), [24 hourly forecasts](https://dev.qweather.com/docs/api/weather/weather-hourly-forecast/), [three daily forecasts](https://dev.qweather.com/docs/api/weather/weather-daily-forecast/) and optional [alerts](https://dev.qweather.com/docs/api/warning/weather-alert/) refresh independently. Dates use the city's time zone. Failed requests keep the last valid same-city data and timestamp. Alert failures are shown separately from an all-clear. HTTP 401, 403 and 429 pause the affected feed for 15 minutes, including manual retries.
+[Current weather](https://dev.qweather.com/docs/api/weather/weather-current/), [24 hourly forecasts](https://dev.qweather.com/docs/api/weather/weather-hourly-forecast/), [three daily forecasts](https://dev.qweather.com/docs/api/weather/weather-daily-forecast/) and optional [alerts](https://dev.qweather.com/docs/api/warning/weather-alert/) refresh independently. Dates use the city's time zone. Use the top-left QWeather link to open the data sources, or hover over it to check the last update. The top-right button refreshes the card. Failed requests keep the last valid same-city data. Only active warnings and errors take extra space. HTTP 401, 403 and 429 pause the affected feed for 15 minutes, including manual retries.
 
 ## Writing, focus and media
 

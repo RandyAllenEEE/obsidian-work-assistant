@@ -1,11 +1,12 @@
 <script lang="ts">
+  import { Platform } from "obsidian";
   import { actionButton } from "src/ui/nativeControls";
   import type { Moment } from "moment";
+  import { t } from "../../i18n";
 
   import Arrow from "./Arrow.svelte";
 
   export let displayedMonth: Moment;
-  export let today: Moment;
 
   export let resetDisplayedMonth: () => void;
   export let incrementDisplayedMonth: () => void;
@@ -19,30 +20,31 @@
     e: MouseEvent | KeyboardEvent,
     date: Moment,
   ) => void = undefined;
-
-  // Get the word 'Today' but localized to the current language
-  $: todayDisplayStr = today.calendar().split(/\d|\s/)[0];
-
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  let isMobile = (window.app as any).isMobile;
 </script>
 
-<div class="nav" class:is-mobile={isMobile}>
+<div class="nav" class:is-mobile={Platform.isMobile}>
   <h3 class="title">
-    <span class="month" use:actionButton={{ click: e => onClickMonth?.(e, displayedMonth) }}><span>{displayedMonth.format("MMM")}</span></span>
-    <span class="year" use:actionButton={{ click: e => onClickYear?.(e, displayedMonth) }}><span>{displayedMonth.format("YYYY")}</span></span>
+    <span class="year" use:actionButton={{
+      click: e => onClickYear?.(e, displayedMonth),
+      label: t("periodic-note-heading-year") + " " + displayedMonth.format("YYYY")
+    }}><span>{displayedMonth.format("YYYY")}</span></span>
+    <span class="separator" aria-hidden="true">/</span>
+    <span class="month" use:actionButton={{
+      click: e => onClickMonth?.(e, displayedMonth),
+      label: t("periodic-note-heading-month") + " " + displayedMonth.format("YYYY/MM")
+    }}><span>{displayedMonth.format("MM")}</span></span>
   </h3>
   <div class="right-nav">
     <Arrow
       direction="left"
       onClick={decrementDisplayedMonth}
-      tooltip="Previous Month"
+      tooltip={t("calendar-prev-month")}
     />
-    <div class="reset-button" use:actionButton={{ click: resetDisplayedMonth }}><span>{todayDisplayStr}</span></div>
+    <div class="reset-button" use:actionButton={{ click: resetDisplayedMonth }}><span>{t("relative-today")}</span></div>
     <Arrow
       direction="right"
       onClick={incrementDisplayedMonth}
-      tooltip="Next Month"
+      tooltip={t("calendar-next-month")}
     />
   </div>
 </div>
@@ -51,8 +53,9 @@
   .nav {
     align-items: center;
     display: flex;
-    margin: 0.6em 0 1em;
-    padding: 0 8px;
+    margin: 0 0 0.35em;
+    padding: 0 4px;
+    min-height: 28px;
     width: 100%;
   }
 
@@ -61,23 +64,32 @@
   }
 
   .title {
+    display: inline-flex;
+    align-items: baseline;
+    flex: none;
+    white-space: nowrap;
     color: var(--color-text-title);
-    font-size: 1.5em;
+    font-variant-numeric: tabular-nums;
+    font-size: 1.2em;
+    font-weight: 600;
+    line-height: 1.25;
     margin: 0;
-    min-width: 0;
   }
 
-  .is-mobile .title {
-    font-size: clamp(1rem, 5vw, 1.3em);
+  .title :global(button.work-inline-button) {
+    width: auto;
+    white-space: nowrap;
   }
 
-  .month {
-    font-weight: 500;
-    text-transform: capitalize;
+  .separator {
+    color: var(--text-muted);
+    font-weight: 400;
+    margin: 0 0.08em;
   }
 
-  .year {
-    color: var(--interactive-accent);
+  @container (max-width: 220px) {
+    .title { font-size: 1em; }
+    .nav { padding: 0; }
   }
 
   .month,
@@ -91,7 +103,7 @@
 
   .right-nav {
     display: flex;
-    justify-content: center;
+    align-items: center;
     margin-left: auto;
     flex-shrink: 0;
   }
@@ -100,13 +112,12 @@
     cursor: pointer;
     border-radius: 4px;
     color: var(--text-muted);
-    font-size: 0.7em;
+    font-size: var(--font-ui-small);
     font-weight: 600;
-    letter-spacing: 1px;
-    margin: 0 4px;
-    padding: 0px 4px;
-    text-transform: uppercase;
+    padding: 0 4px;
   }
+
+  .reset-button :global(button.work-inline-button) { white-space: nowrap; }
 
   .is-mobile .reset-button {
     display: none;

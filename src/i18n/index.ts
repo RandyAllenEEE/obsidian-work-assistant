@@ -215,9 +215,10 @@ export interface Translation {
   "weather-alerts-failed": string;
   "weather-dismiss": string;
   "weather-source": string;
-  "weather-empty": string;
-  "task-completion-pending": string;
   "weather-refresh": string;
+  "calendar-prev-month": string;
+  "calendar-next-month": string;
+  "task-completion-pending": string;
   "tasks-today": string;
   "tasks-future": string;
   "tasks-group-empty": string;

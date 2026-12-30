@@ -1,5 +1,11 @@
 # Release notes
 
+## 5.1.1
+
+- Display the calendar year and month on one line as `YYYY/MM`. Select either part to open its corresponding note.
+- Place the QWeather source link and refresh button in the top corners of the weather card. Hover over the link to see the update time. Keep warnings and fetch errors visible without reserving space for empty alerts.
+- Update the test tools' minimatch dependency.
+
 ## 5.1.0
 
 - Find **工作助手** in the Chinese settings sidebar and installed plugins list. Use **Language and region** to switch languages or follow Obsidian. The plugin ID remains `obsidian-work-assistant`.

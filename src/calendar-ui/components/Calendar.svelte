@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { Platform } from "obsidian";
   import type { Locale, Moment } from "moment";
 
   import Day from "./Day.svelte";
@@ -49,9 +50,6 @@
   let month: IMonth;
   let daysOfWeek: { full: string; short: string }[];
 
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  let isMobile = (window.app as any).isMobile;
-
   $: month = getMonth(displayedMonth, localeData);
   $: daysOfWeek = getDaysOfWeek(today, localeData);
 
@@ -69,9 +67,8 @@
   }
 </script>
 
-<div id="calendar-container" class="container" class:is-mobile={isMobile}>
+<div id="calendar-container" class="container" class:is-mobile={Platform.isMobile}>
   <Nav
-    {today}
     displayedMonth={displayedMonth.clone().locale(today.locale())}
     {incrementDisplayedMonth}
     {decrementDisplayedMonth}

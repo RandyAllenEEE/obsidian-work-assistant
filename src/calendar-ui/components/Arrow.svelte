@@ -1,16 +1,14 @@
 <script lang="ts">
+  import { Platform } from "obsidian";
   import { actionButton } from "src/ui/nativeControls";
   export let onClick: () => void;
   export let tooltip: string;
   export let direction: "left" | "right";
-
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  let isMobile = (window.app as any).isMobile;
 </script>
 
 <div
   class="arrow"
-  class:is-mobile={isMobile}
+  class:is-mobile={Platform.isMobile}
   use:actionButton={{ click: onClick, label: tooltip, icon: "chevron-" + direction }}
 >
 </div>

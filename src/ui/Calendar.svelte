@@ -7,7 +7,6 @@
 
   import { activeFile, settings } from "./stores";
   import WeatherBanner from "../weather/WeatherBanner.svelte";
-  import WeatherWarningBanner from "../weather/WeatherWarningBanner.svelte";
   import FlipClock from "./FlipClock.svelte";
   import TaskList from "./TaskList.svelte";
   import type { QWeatherService } from "../weather/QWeatherService";
@@ -127,9 +126,6 @@
     {:else if widget === "weather"}
       {#if $settings.assistant.weather.enabled}
         <div class="weather-container">
-          {#if $settings.assistant.weather.warnings}
-            <WeatherWarningBanner {weatherService} />
-          {/if}
           <WeatherBanner {weatherService} />
         </div>
       {/if}
@@ -146,6 +142,7 @@
     flex-direction: column;
     align-items: stretch;
   }
+  .widget-container:empty { display: none; }
   .widget-container:last-child {
     margin-bottom: 0;
   }

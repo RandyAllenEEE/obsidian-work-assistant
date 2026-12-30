@@ -1,6 +1,6 @@
 import { requestUrl } from "obsidian";
 import { QWeatherService } from "../weather/QWeatherService";
-import { cityTomorrow, parseAlerts, parseCurrent, parseHourly, parsePlace } from "../weather/forecast";
+import { cityTomorrow, parseAlerts, parseCurrent, parseHourly, parsePlace, weatherCredits } from "../weather/forecast";
 import { setLanguageOverride } from "../i18n";
 import { showNotification } from "../utils/notifications";
 import type { WeatherCache } from "../ui/stores";
@@ -198,4 +198,31 @@ test("only unambiguous empty responses clear warnings", () => {
   expect(() => parseAlerts({ metadata, alerts: {} as never }, Date.now())).toThrow();
   expect(() => parseAlerts({ metadata, alerts: [alert] }, Date.now())).toThrow();
   expect(() => parseAlerts({ metadata: { zeroResult: false }, alerts: [] }, Date.now())).toThrow();
+});
+
+test("one provider link replaces duplicate attribution URLs while other visible credits remain", () => {
+  const href = "https://developer.qweather.com/attribution.html";
+  const sources = { current: [href], daily: [href, "数据声明"], hourly: ["数据声明"], alerts: [href, "预警发布机构"] };
+  expect(weatherCredits(sources, true, false)).toEqual({ href, extra: ["数据声明"] });
+  expect(weatherCredits(sources, true, true)).toEqual({ href, extra: ["数据声明", "预警发布机构"] });
+  expect(weatherCredits(sources, false, true)).toEqual({ href, extra: ["预警发布机构"] });
+  expect(weatherCredits({ current: ["javascript:invalid"] }, true, false).href).toBe(href);
+});
+
+test("minute checks respect feed intervals while a manual refresh skips fresh cache", async () => {
+  const { service } = fixture();
+  await service.getWeather();
+  request.mockClear();
+  for (let i = 0; i < 14; i++) {
+    jest.advanceTimersByTime(60_000);
+    await service.getWeather();
+  }
+  expect(request).not.toHaveBeenCalled();
+  jest.advanceTimersByTime(60_000);
+  await service.getWeather();
+  expect(request).toHaveBeenCalledTimes(1);
+  expect(request.mock.calls[0][0].url).toContain("/weatheralert/v1/current");
+  request.mockClear();
+  await service.getWeather(true);
+  expect(request).toHaveBeenCalledTimes(4);
 });
