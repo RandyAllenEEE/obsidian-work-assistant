@@ -140,6 +140,7 @@
     --color-arrow: var(--text-muted);
     --color-button: var(--text-muted);
 
+    --color-text-title: var(--text-normal);
     --color-text-heading: var(--text-muted);
     --color-text-day: var(--text-normal);
     --color-text-today: var(--interactive-accent);

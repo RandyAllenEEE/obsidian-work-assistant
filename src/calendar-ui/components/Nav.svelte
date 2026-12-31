@@ -68,6 +68,11 @@
     align-items: baseline;
     flex: none;
     white-space: nowrap;
+    color: var(--color-text-title);
+    font-variant-numeric: tabular-nums;
+    font-size: 1.2em;
+    font-weight: 600;
+    line-height: 1.25;
     margin: 0;
   }
 
@@ -77,10 +82,13 @@
   }
 
   .separator {
+    color: var(--text-muted);
+    font-weight: 400;
     margin: 0 0.08em;
   }
 
   @container (max-width: 220px) {
+    .title { font-size: 1em; }
     .nav { padding: 0; }
   }
 
