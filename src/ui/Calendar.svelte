@@ -126,6 +126,15 @@
     width: 100%;
   }
 
+  /* Match Minimal's calendar heading and fall back to Obsidian's UI size. */
+  .wa-assistant-panel :global(.wa-card-title) {
+    color: var(--text-normal);
+    font-size: calc(var(--font-adaptive-small, var(--font-ui-small)) + 2px);
+    font-weight: 400;
+    line-height: 1.25;
+    margin: 0;
+  }
+
   .wa-assistant-panel :global(.wa-assistant-card) {
     box-sizing: border-box;
     width: 100%;

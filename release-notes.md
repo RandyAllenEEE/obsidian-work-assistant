@@ -1,5 +1,9 @@
 # Release notes
 
+## 5.1.4
+
+- Match the weather, tasks and calendar headings to Minimal’s calendar typography. Show the city in the QWeather link and restore the stacked icon, temperatures and conditions in the Tomorrow column.
+
 ## 5.1.3
 
 - Load component styles through Obsidian’s plugin stylesheet so updated card layouts and warning colors take effect when reloading the plugin without restarting Obsidian.

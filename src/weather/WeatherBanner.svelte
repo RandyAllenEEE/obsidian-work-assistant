@@ -125,8 +125,10 @@
   {/if}
   <div class="weather-banner wa-assistant-card" aria-busy={refreshing}>
     <div class="weather-toolbar">
-      <a class="weather-provider" href={credits.href} title={updated || undefined}
-        target="_blank" rel="noopener noreferrer">{t("weather-source")}</a>
+      <h3 class="wa-card-title">
+        <a class="weather-provider" href={credits.href} title={updated || undefined}
+          target="_blank" rel="noopener noreferrer">{t("weather-source")} · {$settings.assistant.weather.city.trim()}</a>
+      </h3>
       <span class="wa-weather-refresh" use:actionButton={{
         label: t("weather-refresh"), tooltip: t("weather-refresh"), icon: "refresh-cw",
         disabled: refreshing || !weatherService, click: () => void refresh(true)
@@ -146,16 +148,12 @@
         </div>
         {#if tomorrow}
           <div class="weather-side-compact">
-            <div class="side-city" title={weatherCache.locationName}>
-              {t("weather-tomorrow")} · {weatherCache.locationName}
-            </div>
-            <div class="side-condition">
-              <span class="side-icon-sm" use:renderIcon={tomorrow.iconDay}></span>
-              <span class="side-text" title={tomorrow.textDay}>{tomorrow.textDay}</span>
-            </div>
+            <div class="side-day">{t("weather-tomorrow")}</div>
+            <span class="side-icon-sm" use:renderIcon={tomorrow.iconDay}></span>
             <div class="side-range">
               <span>{tomorrow.tempMax}°</span><span class="sep">/</span><span class="min">{tomorrow.tempMin}°</span>
             </div>
+            <span class="side-text" title={tomorrow.textDay}>{tomorrow.textDay}</span>
           </div>
         {/if}
       </div>
@@ -180,6 +178,7 @@
   }
   .wa-weather-refresh {
     display: flex;
+    flex: none;
     color: var(--text-muted);
   }
   .wa-weather-refresh :global(button.work-inline-button) {
@@ -195,11 +194,17 @@
   .wa-weather-refresh :global(button.work-inline-button:disabled) {
     opacity: 0.5;
   }
+  .weather-toolbar .wa-card-title {
+    min-width: 0;
+  }
   .weather-provider {
-    color: var(--text-muted);
-    font-size: var(--font-ui-smaller);
-    line-height: 1.4;
-    font-weight: 500;
+    display: block;
+    color: inherit;
+    font: inherit;
+    letter-spacing: inherit;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
     text-decoration: none;
   }
   .weather-provider:hover, .weather-provider:focus-visible {
@@ -299,6 +304,7 @@
   .weather-side-compact {
     width: 90px;
     flex-shrink: 0;
+    background-color: var(--background-primary-alt);
     border-left: 1px solid var(--background-modifier-border);
     display: flex;
     flex-direction: column;
@@ -310,7 +316,7 @@
     overflow: hidden;
   }
 
-  .side-city {
+  .side-day {
     font-size: 0.75em;
     font-weight: 700;
     color: var(--text-normal);
@@ -322,18 +328,11 @@
     max-width: 80px;
   }
 
-  .side-condition {
-    display: flex;
-    max-width: 100%;
-    align-items: center;
-    gap: 4px;
-  }
-
   .side-icon-sm {
     color: var(--text-accent);
     flex: none;
-    width: 20px;
-    height: 20px;
+    width: 26px;
+    height: 26px;
   }
   :global(.side-icon-sm svg) {
     width: 100%;
@@ -354,7 +353,8 @@
   }
 
   .side-text {
-    font-size: 0.75em;
+    max-width: 100%;
+    font-size: 0.65em;
     color: var(--text-muted);
     overflow: hidden;
     text-overflow: ellipsis;

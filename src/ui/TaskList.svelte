@@ -92,7 +92,7 @@
 <section class="task-list wa-assistant-card" aria-label={t("tasks-title")}>
   <div class="task-list-header">
     <div>
-      <h3>{t("tasks-title")}</h3>
+      <h3 class="wa-card-title">{t("tasks-title")}</h3>
     </div>
     {#if $tasksStore.syncing}
       <span class="task-sync-state">{t("tasks-syncing")}</span>
@@ -181,14 +181,6 @@
     gap: 8px;
     justify-content: space-between;
     margin-bottom: 8px;
-  }
-
-  h3 {
-    color: var(--text-normal);
-    font-size: 0.9rem;
-    font-weight: 600;
-    line-height: 1.2;
-    margin: 0;
   }
 
   .task-list-header span,

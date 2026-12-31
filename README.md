@@ -14,7 +14,7 @@ The settings entry follows Obsidian's interface language by default. Choose **La
 
 For installations still using `work-assistant`, keep a single plugin folder under `obsidian-work-assistant` and preserve your data files and secret IDs. The [migration helper](scripts/plugin-id-migration.mjs) exports `migratePluginIdentity` for parsed configuration objects. It converts enabled lists, command references and Workspace Assistant startup and status bar IDs. It does not edit files. Saved view types remain compatible.
 
-The flip clock, calendar, tasks and weather use matching cards. Reorder or disable individual widgets in settings. Hidden widgets leave no blank space.
+The flip clock, calendar, tasks and weather use matching cards. The calendar, weather and task headings follow Minimal’s calendar typography and fall back to Obsidian’s UI font size. Reorder or disable individual widgets in settings. Hidden widgets leave no blank space.
 
 ## Calendar and periodic notes
 
@@ -44,7 +44,7 @@ Incomplete DAV reports stop reconciliation. An optional Obsidian link in a publi
 
 Store the HTTPS API Host and API Key from your QWeather console as Obsidian secrets. Select both secret IDs and enter a city name or location ID. Use the host alone, without an endpoint path. The key is sent in an [authentication header](https://dev.qweather.com/docs/configuration/authentication/). [City lookup](https://dev.qweather.com/docs/api/geoapi/city-lookup/) supplies the coordinates and time zone. The plugin does not request device location.
 
-[Current weather](https://dev.qweather.com/docs/api/weather/weather-current/), [24 hourly forecasts](https://dev.qweather.com/docs/api/weather/weather-hourly-forecast/), [three daily forecasts](https://dev.qweather.com/docs/api/weather/weather-daily-forecast/) and optional [alerts](https://dev.qweather.com/docs/api/warning/weather-alert/) refresh independently. Dates use the city's time zone. Use the top-left QWeather link to open the data sources, or hover over it to check the last update. The top-right button refreshes the card. Failed requests keep the last valid same-city data. Only active warnings and errors take extra space. HTTP 401, 403 and 429 pause the affected feed for 15 minutes, including manual retries.
+[Current weather](https://dev.qweather.com/docs/api/weather/weather-current/), [24 hourly forecasts](https://dev.qweather.com/docs/api/weather/weather-hourly-forecast/), [three daily forecasts](https://dev.qweather.com/docs/api/weather/weather-daily-forecast/) and optional [alerts](https://dev.qweather.com/docs/api/warning/weather-alert/) refresh independently. Dates use the city's time zone. The top-left QWeather link includes the city. Open it for data sources or hover for the last update. The right column shows tomorrow’s icon, temperature range and forecast. The top-right button refreshes the card. Failed requests keep the last valid same-city data. Only active warnings and errors take extra space. HTTP 401, 403 and 429 pause the affected feed for 15 minutes, including manual retries.
 
 Each alert has its own tinted background using the issuer's [color code](https://dev.qweather.com/docs/api/warning/weather-alert/). Unspecified colors use a neutral tint. Select a headline to read the full alert, instructions and source statements. Select it again to collapse it, or use × in the details to dismiss that alert.
 
