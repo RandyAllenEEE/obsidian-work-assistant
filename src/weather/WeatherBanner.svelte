@@ -135,7 +135,7 @@
       }}></span>
     </div>
     {#if hasForecast}
-      <div class="weather-forecast">
+      <div class="weather-forecast" class:has-tomorrow={!!tomorrow}>
         <div class="weather-scroll-area">
           {#each displayList as item}
             <div class="weather-item" class:is-current={item.isCurrent}>
@@ -148,18 +148,14 @@
         </div>
         {#if tomorrow}
           <div class="weather-side-compact">
-            <div class="side-city">{t("weather-tomorrow")}</div>
-            <div class="side-content">
-              <div class="side-icon-sm" use:renderIcon={tomorrow.iconDay}></div>
-              <div class="side-info">
-                <div class="side-range">
-                  <span class="max">{tomorrow.tempMax}°</span>
-                  <span class="sep">/</span>
-                  <span class="min">{tomorrow.tempMin}°</span>
-                </div>
-                <div class="side-text" title={tomorrow.textDay}>{tomorrow.textDay}</div>
-              </div>
+            <span class="w-time">{t("weather-tomorrow")}</span>
+            <div class="w-icon" use:renderIcon={tomorrow.iconDay}></div>
+            <div class="w-temp side-range">
+              <span>{tomorrow.tempMax}°</span>
+              <span class="sep">/</span>
+              <span class="min">{tomorrow.tempMin}°</span>
             </div>
+            <span class="w-text" title={tomorrow.textDay}>{tomorrow.textDay}</span>
           </div>
         {/if}
       </div>
@@ -222,6 +218,10 @@
   }
   .weather-forecast {
     display: flex;
+    line-height: 1.15;
+  }
+  .weather-forecast.has-tomorrow {
+    min-height: 94px;
   }
 
   /* Left Scroll Area */
@@ -231,7 +231,6 @@
     display: flex;
     overflow-x: auto;
     align-items: center;
-    line-height: 1.15;
     padding: 1px 10px 6px;
     gap: 16px;
     scrollbar-width: none;
@@ -242,31 +241,43 @@
     display: none;
   }
 
-  .weather-item {
+  /* Use the same four rows and insets for Now and Tomorrow. */
+  .has-tomorrow .weather-scroll-area,
+  .weather-side-compact {
+    padding-block: 4px 9px;
+  }
+
+  .weather-item,
+  .weather-side-compact {
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: center;
     gap: 2px;
+  }
+
+  .weather-item {
     min-width: 44px;
     opacity: 0.75;
     transition: opacity 0.2s;
   }
 
-  /* Highlight Current */
   .weather-item.is-current {
     opacity: 1;
     min-width: 50px; /* Slightly larger */
   }
-  .weather-item.is-current .w-icon {
+  .weather-item.is-current .w-icon,
+  .weather-side-compact .w-icon {
     color: var(--text-accent); /* Highlight Icon */
     transform: scale(1.15);
   }
-  .weather-item.is-current .w-time {
+  .weather-item.is-current .w-time,
+  .weather-side-compact .w-time {
     font-weight: 700;
     color: var(--text-normal);
   }
-  .weather-item.is-current .w-temp {
+  .weather-item.is-current .w-temp,
+  .weather-side-compact .w-temp {
     font-weight: 700;
     font-size: 0.95em;
   }
@@ -305,83 +316,44 @@
     text-overflow: ellipsis;
   }
 
-  /* Right Side Compact */
   .weather-side-compact {
+    position: relative;
     width: 90px;
-    /* The 5.1.0 forecast was 98px tall including two 1px borders. */
-    min-height: 96px;
     flex-shrink: 0;
-    background-color: var(--background-primary-alt);
-    border-left: 1px solid var(--background-modifier-border);
-    display: flex;
-    flex-direction: column;
-    padding: 6px 4px;
-    justify-content: center;
-    align-items: center;
-    gap: 4px;
-    overflow: hidden;
-  }
-
-  .side-city {
-    font-size: 0.75em;
-    font-weight: 700;
-    color: var(--text-normal);
-    text-align: center;
+    padding-inline: 4px;
     white-space: nowrap;
     overflow: hidden;
+  }
+
+  .weather-side-compact::before {
+    content: "";
+    position: absolute;
+    inset: 8px auto 13px 0;
+    width: 1px;
+    background: var(--background-modifier-border);
+  }
+
+  .weather-side-compact .w-time,
+  .weather-side-compact .w-text {
+    max-width: 100%;
+    overflow: hidden;
     text-overflow: ellipsis;
-    width: 100%;
-    max-width: 80px;
-  }
-
-  .side-content {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 2px;
-  }
-
-  .side-icon-sm {
-    color: var(--text-accent);
-    width: 26px;
-    height: 26px;
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    margin-bottom: 2px;
-  }
-  :global(.side-icon-sm svg) {
-    width: 100%;
-    height: 100%;
-  }
-
-  .side-info {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    line-height: 1.1;
   }
 
   .side-range {
-    font-size: 0.85em;
-    font-weight: 600;
-    white-space: nowrap;
+    display: flex;
+    align-items: baseline;
+    justify-content: center;
+    gap: 2px;
+    font-variant-numeric: tabular-nums;
   }
   .sep {
-    margin: 0 2px;
+    margin: 0 1px;
     color: var(--text-faint);
-  }
-  .max {
-    color: var(--text-normal);
+    font-weight: 400;
   }
   .min {
     color: var(--text-muted);
-  }
-
-  .side-text {
-    font-size: 0.65em;
-    color: var(--text-muted);
-    text-align: center;
-    white-space: nowrap;
+    font-weight: 500;
   }
 </style>

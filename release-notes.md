@@ -1,5 +1,9 @@
 # Release notes
 
+## 5.1.7
+
+- Align tomorrow’s forecast with the current weather in four rows, using a thin divider and the same card background.
+
 ## 5.1.6
 
 - Let the active theme style the calendar year and month. Keep the weather and task headings unchanged.
