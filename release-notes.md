@@ -1,5 +1,9 @@
 # Release notes
 
+## 5.1.5
+
+- Restore the original Tasks heading size and weight across the calendar, weather and task cards. Restore the 5.1.0 Tomorrow column with its original spacing and background. The city stays in the QWeather link.
+
 ## 5.1.4
 
 - Match the weather, tasks and calendar headings to Minimal’s calendar typography. Show the city in the QWeather link and restore the stacked icon, temperatures and conditions in the Tomorrow column.

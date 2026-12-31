@@ -14,7 +14,7 @@ The settings entry follows Obsidian's interface language by default. Choose **La
 
 For installations still using `work-assistant`, keep a single plugin folder under `obsidian-work-assistant` and preserve your data files and secret IDs. The [migration helper](scripts/plugin-id-migration.mjs) exports `migratePluginIdentity` for parsed configuration objects. It converts enabled lists, command references and Workspace Assistant startup and status bar IDs. It does not edit files. Saved view types remain compatible.
 
-The flip clock, calendar, tasks and weather use matching cards. The calendar, weather and task headings follow Minimal’s calendar typography and fall back to Obsidian’s UI font size. Reorder or disable individual widgets in settings. Hidden widgets leave no blank space.
+The flip clock, calendar, tasks and weather use matching cards. The calendar and weather headings use the same size and weight as the Tasks heading. Reorder or disable individual widgets in settings. Hidden widgets leave no blank space.
 
 ## Calendar and periodic notes
 

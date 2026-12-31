@@ -148,12 +148,18 @@
         </div>
         {#if tomorrow}
           <div class="weather-side-compact">
-            <div class="side-day">{t("weather-tomorrow")}</div>
-            <span class="side-icon-sm" use:renderIcon={tomorrow.iconDay}></span>
-            <div class="side-range">
-              <span>{tomorrow.tempMax}°</span><span class="sep">/</span><span class="min">{tomorrow.tempMin}°</span>
+            <div class="side-city">{t("weather-tomorrow")}</div>
+            <div class="side-content">
+              <div class="side-icon-sm" use:renderIcon={tomorrow.iconDay}></div>
+              <div class="side-info">
+                <div class="side-range">
+                  <span class="max">{tomorrow.tempMax}°</span>
+                  <span class="sep">/</span>
+                  <span class="min">{tomorrow.tempMin}°</span>
+                </div>
+                <div class="side-text" title={tomorrow.textDay}>{tomorrow.textDay}</div>
+              </div>
             </div>
-            <span class="side-text" title={tomorrow.textDay}>{tomorrow.textDay}</span>
           </div>
         {/if}
       </div>
@@ -216,8 +222,6 @@
   }
   .weather-forecast {
     display: flex;
-    line-height: 1.15;
-    padding: 1px 0 6px;
   }
 
   /* Left Scroll Area */
@@ -227,7 +231,8 @@
     display: flex;
     overflow-x: auto;
     align-items: center;
-    padding: 0 10px;
+    line-height: 1.15;
+    padding: 1px 10px 6px;
     gap: 16px;
     scrollbar-width: none;
     /* Ensure text doesn't break layout */
@@ -303,20 +308,21 @@
   /* Right Side Compact */
   .weather-side-compact {
     width: 90px;
+    /* The 5.1.0 forecast was 98px tall including two 1px borders. */
+    min-height: 96px;
     flex-shrink: 0;
     background-color: var(--background-primary-alt);
     border-left: 1px solid var(--background-modifier-border);
     display: flex;
     flex-direction: column;
-    padding: 0 4px;
-    line-height: 1.15;
+    padding: 6px 4px;
     justify-content: center;
     align-items: center;
-    gap: 3px;
+    gap: 4px;
     overflow: hidden;
   }
 
-  .side-day {
+  .side-city {
     font-size: 0.75em;
     font-weight: 700;
     color: var(--text-normal);
@@ -328,15 +334,32 @@
     max-width: 80px;
   }
 
+  .side-content {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+  }
+
   .side-icon-sm {
     color: var(--text-accent);
-    flex: none;
     width: 26px;
     height: 26px;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    margin-bottom: 2px;
   }
   :global(.side-icon-sm svg) {
     width: 100%;
     height: 100%;
+  }
+
+  .side-info {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    line-height: 1.1;
   }
 
   .side-range {
@@ -348,16 +371,17 @@
     margin: 0 2px;
     color: var(--text-faint);
   }
+  .max {
+    color: var(--text-normal);
+  }
   .min {
     color: var(--text-muted);
   }
 
   .side-text {
-    max-width: 100%;
     font-size: 0.65em;
     color: var(--text-muted);
-    overflow: hidden;
-    text-overflow: ellipsis;
+    text-align: center;
     white-space: nowrap;
   }
 </style>
