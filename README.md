@@ -68,7 +68,7 @@ npm run test:identity
 npm run build
 ```
 
-The build verifies the media bridge hashes, checks Svelte and TypeScript lint rules, then writes `dist/`. The tests use simulated CalDAV and QWeather responses. For release checks, repeat the suite with `TZ` set to `Asia/Shanghai`, `America/New_York` and `UTC`. In a disposable vault, verify both plugin lists in Chinese and English, switch the locale back to Obsidian's default, and reload the plugin.
+The build verifies the media bridge hashes, checks Svelte and TypeScript lint rules, then writes `dist/`. Deploy `dist/styles.css` alongside `dist/main.js` and `dist/manifest.json`. The build combines the base and component styles so Obsidian can refresh them together on reload. The tests use simulated CalDAV and QWeather responses. For release checks, repeat the suite with `TZ` set to `Asia/Shanghai`, `America/New_York` and `UTC`. In a disposable vault, verify both plugin lists in Chinese and English, switch the locale back to Obsidian's default, and reload the plugin.
 
 For a complete local ZIP, choose an unused output directory and run the following commands with Python 3 available.
 

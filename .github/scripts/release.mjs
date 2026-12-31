@@ -38,6 +38,12 @@ function verifyPluginFiles(directory) {
     }
   }
 
+  const styles = readFileSync(join(directory, 'styles.css'), 'utf8');
+  for (const selector of ['.wa-assistant-card', '.wa-weather-alert']) {
+    if (!styles.includes(selector)) {
+      throw new Error('Missing component styles in the plugin stylesheet: ' + selector);
+    }
+  }
   const built = readJson(join(directory, 'manifest.json'));
   for (const key of ['id', 'version', 'minAppVersion']) {
     if (built[key] !== manifest[key]) {

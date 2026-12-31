@@ -54,4 +54,6 @@
 - 番茄钟可分别设置工作、短休息和长休息时长。命令面板支持开始、暂停和停止。已暂停的计时器卸载后保留剩余时间。
 - Windows 媒体控制默认关闭。启用时需要完整安装包中的 `bin/` 目录。
 
+手动部署时，从 `dist/` 同时复制 `main.js`、`manifest.json` 和 `styles.css`。构建时会把组件样式合并到 `dist/styles.css`，由 Obsidian 在重载插件时统一更新。
+
 开发、测试和打包命令见[构建与测试](README.md#build-and-test)。上游项目及许可见[致谢](README.md#credits-and-license)。

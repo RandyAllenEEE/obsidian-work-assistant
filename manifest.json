@@ -2,7 +2,7 @@
   "id": "obsidian-work-assistant",
   "name": "Work Assistant",
   "description": "Manage periodic notes and CalDAV tasks in the calendar, track writing and Pomodoro sessions, and check the weather.",
-  "version": "5.1.2",
+  "version": "5.1.3",
   "author": "Randy Allen",
   "authorUrl": "https://github.com/RandyAllenEEE",
   "isDesktopOnly": false,

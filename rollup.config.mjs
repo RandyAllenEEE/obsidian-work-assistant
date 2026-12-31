@@ -40,6 +40,29 @@ function isSvelteCircularDependency(warning) {
   return typeof warning.message === "string" && warning.message.includes("node_modules/svelte/");
 }
 
+// Let Obsidian load and unload all styles with the plugin. Svelte's injected
+// styles survive reloads and can shadow updates to the same component.
+function pluginStyles() {
+  return {
+    name: "plugin-styles",
+    buildStart() {
+      this.addWatchFile("styles.css");
+    },
+    transform(code, id) {
+      if (!id.endsWith(".css")) return null;
+      return { code: "", meta: { componentCss: code } };
+    },
+    generateBundle() {
+      const styles = [fs.readFileSync("styles.css", "utf8")];
+      for (const id of [...this.getModuleIds()].sort()) {
+        const css = this.getModuleInfo(id).meta.componentCss;
+        if (css) styles.push(css);
+      }
+      this.emitFile({ type: "asset", fileName: "styles.css", source: styles.join("\n") });
+    },
+  };
+}
+
 function copyAssets() {
   return {
     name: "copy-assets",
@@ -51,11 +74,6 @@ function copyAssets() {
       // Copy manifest.json
       if (fs.existsSync("manifest.json")) {
         fs.copyFileSync("manifest.json", path.join(DIST_DIR, "manifest.json"));
-      }
-
-      // Copy styles.css
-      if (fs.existsSync("styles.css")) {
-        fs.copyFileSync("styles.css", path.join(DIST_DIR, "styles.css"));
       }
 
       copyDirectory("bin", path.join(DIST_DIR, "bin"));
@@ -102,12 +120,13 @@ export default {
   },
   plugins: [
     svelte({
-      emitCss: false,
+      emitCss: true,
       compilerOptions: {
-        css: "external",
+        cssHash: ({ filename, hash }) => `wa-${hash(filename)}`,
       },
       preprocess: autoPreprocess(),
     }),
+    pluginStyles(),
     typescript({ sourceMap: env.env === "DEV" }),
     resolve({
       browser: true,

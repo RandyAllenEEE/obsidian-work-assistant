@@ -1,5 +1,9 @@
 # Release notes
 
+## 5.1.3
+
+- Load component styles through Obsidian’s plugin stylesheet so updated card layouts and warning colors take effect when reloading the plugin without restarting Obsidian.
+
 ## 5.1.2
 
 - Match the flip clock, calendar, tasks and weather cards across light and dark themes. Keep narrow sidebars usable and skip disabled widgets without gaps.
