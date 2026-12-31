@@ -58,7 +58,7 @@
     cursor: pointer;
     font-size: 0.8em;
     height: 100%;
-    padding: 4px;
+    padding: 4px clamp(1px, 1.4cqi, 4px);
     position: relative;
     text-align: center;
     transition:

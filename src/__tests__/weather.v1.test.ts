@@ -202,10 +202,10 @@ test("only unambiguous empty responses clear warnings", () => {
 
 test("one provider link replaces duplicate attribution URLs while other visible credits remain", () => {
   const href = "https://developer.qweather.com/attribution.html";
-  const sources = { current: [href], daily: [href, "数据声明"], hourly: ["数据声明"], alerts: [href, "预警发布机构"] };
-  expect(weatherCredits(sources, true, false)).toEqual({ href, extra: ["数据声明"] });
-  expect(weatherCredits(sources, true, true)).toEqual({ href, extra: ["数据声明", "预警发布机构"] });
-  expect(weatherCredits(sources, false, true)).toEqual({ href, extra: ["预警发布机构"] });
+  const sources = { current: [href], daily: [href, "数据声明"], hourly: ["数据声明"], alerts: [href, "预警发布机构", "预警声明", "数据声明"] };
+  expect(weatherCredits(sources, true, false)).toEqual({ href, extra: ["数据声明"], alertSources: [] });
+  expect(weatherCredits(sources, true, true)).toEqual({ href, extra: ["数据声明"], alertSources: ["预警发布机构", "预警声明"] });
+  expect(weatherCredits(sources, false, true)).toEqual({ href, extra: [], alertSources: ["预警发布机构", "预警声明", "数据声明"] });
   expect(weatherCredits({ current: ["javascript:invalid"] }, true, false).href).toBe(href);
 });
 
@@ -225,4 +225,20 @@ test("minute checks respect feed intervals while a manual refresh skips fresh ca
   request.mockClear();
   await service.getWeather(true);
   expect(request).toHaveBeenCalledTimes(4);
+});
+
+test.each(["white", "gray", "green", "blue", "yellow", "amber", "orange", "red", "purple", "black"])(
+  "preserves the explicit %s alert color regardless of severity", color => {
+    const [parsed] = parseAlerts({ alerts: [{ ...alert, severity: "minor", color: { code: color.toUpperCase() } }] }, Date.now());
+    expect(parsed.severityColor).toBe(color);
+  });
+
+test("keeps simultaneous alerts separate and never guesses a color from the text or severity", () => {
+  const warnings = parseAlerts({ alerts: [
+    { ...alert, color: { code: "blue" } },
+    { ...alert, id: "two", color: { code: "yellow" } },
+    { ...alert, id: "three", headline: "红色预警", severity: "extreme" },
+    { ...alert, id: "four", color: { code: "var(--text-error)" } },
+  ] }, Date.now());
+  expect(warnings.map(w => w.severityColor)).toEqual(["blue", "yellow", "", ""]);
 });

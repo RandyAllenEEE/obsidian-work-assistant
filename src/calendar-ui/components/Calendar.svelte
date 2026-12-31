@@ -67,7 +67,7 @@
   }
 </script>
 
-<div id="calendar-container" class="container" class:is-mobile={Platform.isMobile}>
+<div id="calendar-container" class="container wa-assistant-card" class:is-mobile={Platform.isMobile}>
   <Nav
     displayedMonth={displayedMonth.clone().locale(today.locale())}
     {incrementDisplayedMonth}
@@ -147,16 +147,11 @@
     --color-text-weeknum: var(--text-muted);
 
     container-type: inline-size;
-  }
-
-  .container {
-    padding: 0 8px;
-    width: 100%;
-    min-width: 0;
+    padding: 6px 8px 8px;
   }
 
   .container.is-mobile {
-    padding: 0;
+    padding-inline: 4px;
   }
 
   th {
@@ -169,6 +164,7 @@
 
   .calendar {
     border-collapse: collapse;
+    table-layout: fixed;
     width: 100%;
   }
 
@@ -186,6 +182,7 @@
   }
 
   @container (max-width: 280px) {
+    th { padding-inline: 1px; }
     .day-full {
       display: none;
     }

@@ -110,6 +110,13 @@ export function parseDaily(data: ResponseData, timeZone: string): DailyForecast[
     }));
 }
 
+// Use only the issuer's explicit color code. Severity and color are different
+// fields, and different regions can use different scales.
+export function alertColor(code?: string): string {
+    const color = typeof code === "string" ? code.trim().toLowerCase() : "";
+    return /^(white|gray|green|blue|yellow|amber|orange|red|purple|black)$/.test(color) ? color : "";
+}
+
 export function parseAlerts(data: ResponseData, now: number): WeatherWarning[] {
     if (data.metadata?.zeroResult === true) {
         if (data.alerts === undefined || (Array.isArray(data.alerts) && data.alerts.length === 0)) return [];
@@ -134,7 +141,7 @@ export function parseAlerts(data: ResponseData, now: number): WeatherWarning[] {
             title: required(alert.headline), text: required(alert.description), instruction: alert.instruction,
             startTime: alert.onsetTime || alert.effectiveTime || alert.issuedTime, endTime: alert.expireTime,
             status: code, level: color || alert.severity || "", severity: alert.severity || "",
-            severityColor: /^(red|orange|yellow|blue|green|purple|black)$/i.test(color || "") ? color : "",
+            severityColor: alertColor(color),
             type: alert.eventType.code, typeName: alert.eventType.name,
         });
     }
@@ -147,11 +154,13 @@ export function weatherCredits(
     sources: Partial<Record<Feed, string[]>> | undefined,
     forecast: boolean,
     alerts: boolean
-): { href: string; extra: string[] } {
+): { href: string; extra: string[]; alertSources: string[] } {
     const feeds: Feed[] = forecast ? ["current", "hourly", "daily"] : [];
-    if (alerts) feeds.push("alerts");
     const extra = new Set(feeds.flatMap(feed => sources?.[feed] ?? []));
     const href = "https://developer.qweather.com/attribution.html";
     extra.delete(href);
-    return { href, extra: [...extra] };
+    const alertSources = new Set(alerts ? sources?.alerts : []);
+    alertSources.delete(href);
+    for (const source of extra) alertSources.delete(source);
+    return { href, extra: [...extra], alertSources: [...alertSources] };
 }

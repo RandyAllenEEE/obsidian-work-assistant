@@ -1,15 +1,5 @@
-<script context="module">
-  // Embedded sub-component pattern in Svelte is tricky if not using separate files.
-  // I will just use strictly separated file logic or standard include?
-  // Svelte 3/4 doesn't support multiple components in one file easily.
-  // I will write FlipClock.svelte and FlipUnit.svelte?
-  // User asked for "Flip Clock Component". I'll split it into two files to be clean.
-  // File 1: FlipUnit.svelte (The flipper)
-  // File 2: FlipClock.svelte (The container)
-</script>
-
 <script lang="ts">
-  import { onMount, onDestroy } from "svelte";
+  import { onMount } from "svelte";
 
   import FlipUnit from "./FlipUnit.svelte";
 
@@ -20,7 +10,6 @@
   let minutes = timeStr.slice(2, 4);
   let seconds = timeStr.slice(4, 6);
 
-  let interval: any;
   let visible = true;
   let container: HTMLElement;
 
@@ -43,23 +32,16 @@
     });
     if (container) observer.observe(container);
 
-    interval = setInterval(update, 1000);
+    const interval = window.setInterval(update, 1000);
 
     return () => {
-      clearInterval(interval);
+      window.clearInterval(interval);
       observer.disconnect();
     };
   });
-
-  // Helper component for a pair of digits? No, we need per-digit or per-group flipping.
-  // HH : MM : SS
-  // Usually we flip the whole group (e.g. 59 -> 00).
-  // Let's create a sub-component mechanism via #each?
-  // Svelte doesn't easily support "call method on child" without binding.
-  // We can just define the FlipUnit in the same file to ensure encapsulation in one file.
 </script>
 
-<div class="flip-clock-wrapper">
+<div class="flip-clock-wrapper wa-assistant-card">
   <div class="flip-clock-container" bind:this={container}>
     <div class="flip-group">
       <FlipUnit value={hours} />
@@ -75,7 +57,6 @@
 
 <style>
   .flip-clock-wrapper {
-    width: 100%;
     container-type: inline-size;
   }
   .flip-clock-container {
@@ -87,10 +68,10 @@
   .flip-group {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: clamp(3px, 2.5cqi, 8px);
   }
   .sep {
-    font-size: 24px;
+    font-size: clamp(16px, 8cqi, 24px);
     font-weight: bold;
     color: var(--text-muted);
     margin-top: -2px;

@@ -62,16 +62,14 @@
   }
 
   $: widgetOrder = normalizeWidgetOrder($settings.assistant.widgetOrder);
-  $: hasDedicatedTasksWidget = widgetOrder.includes("tasks");
 
   function normalizeWidgetOrder(configuredOrder: string[] | undefined): string[] {
-    const order = configuredOrder || ["flipClock", "calendar", "tasks", "weather"];
+    const order = [...new Set(configuredOrder || ["flipClock", "calendar", "tasks", "weather"])];
     if ($settings.assistant.tasks?.enabled && !order.includes("tasks")) {
       return [...order, "tasks"];
     }
     return order;
   }
-
 
   // 1 minute heartbeat to keep `today` reflecting the current day
   let heartbeat = setInterval(() => {
@@ -91,62 +89,50 @@
   });
 </script>
 
-{#each widgetOrder as widget (widget)}
-  <div class="widget-container">
-    {#if widget === "calendar"}
-      {#if $settings.assistant.calendar.enabled}
-        <CalendarBase
-          {sources}
-          selectedId={$activeFile}
-          today={$settings.localeOverride === "system-default" ? today : today.clone().locale($settings.localeOverride)}
-          {onHoverDay}
-          {onHoverWeek}
-          {onContextMenuDay}
-          {onContextMenuWeek}
-          {onClickDay}
-          {onClickWeek}
-          bind:displayedMonth
-          localeData={$settings.localeOverride === "system-default" ? localeData : today.clone().locale($settings.localeOverride).localeData()}
-          {showWeekNums}
-          {onClickMonth}
-          {onClickYear}
-        />
-        {#if $settings.assistant.tasks?.enabled && !hasDedicatedTasksWidget}
-          <TaskList {taskSyncManager} todayDate={today.format("YYYY-MM-DD")} />
-        {/if}
-      {/if}
-    {:else if widget === "flipClock"}
-      {#if $settings.assistant.flipClock.enabled}
-        <FlipClock />
-      {/if}
-    {:else if widget === "tasks"}
-      {#if $settings.assistant.tasks?.enabled}
-        <TaskList {taskSyncManager} todayDate={today.format("YYYY-MM-DD")} />
-      {/if}
-    {:else if widget === "weather"}
-      {#if $settings.assistant.weather.enabled}
-        <div class="weather-container">
-          <WeatherBanner {weatherService} />
-        </div>
-      {/if}
+<div class="wa-assistant-panel">
+  {#each widgetOrder as widget (widget)}
+    {#if widget === "calendar" && $settings.assistant.calendar.enabled}
+      <CalendarBase
+        {sources}
+        selectedId={$activeFile}
+        today={$settings.localeOverride === "system-default" ? today : today.clone().locale($settings.localeOverride)}
+        {onHoverDay}
+        {onHoverWeek}
+        {onContextMenuDay}
+        {onContextMenuWeek}
+        {onClickDay}
+        {onClickWeek}
+        bind:displayedMonth
+        localeData={$settings.localeOverride === "system-default" ? localeData : today.clone().locale($settings.localeOverride).localeData()}
+        {showWeekNums}
+        {onClickMonth}
+        {onClickYear}
+      />
+    {:else if widget === "flipClock" && $settings.assistant.flipClock.enabled}
+      <FlipClock />
+    {:else if widget === "tasks" && $settings.assistant.tasks?.enabled}
+      <TaskList {taskSyncManager} todayDate={today.format("YYYY-MM-DD")} />
+    {:else if widget === "weather" && $settings.assistant.weather.enabled && $settings.assistant.weather.city?.trim()}
+      <WeatherBanner {weatherService} />
     {/if}
-  </div>
-{/each}
+  {/each}
+</div>
 
 <style>
-  .widget-container {
-    margin-bottom: 16px; /* Consistent spacing */
+  .wa-assistant-panel {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
     width: 100%;
-    display: flex;
-    justify-content: center;
-    flex-direction: column;
-    align-items: stretch;
   }
-  .widget-container:empty { display: none; }
-  .widget-container:last-child {
-    margin-bottom: 0;
-  }
-  .weather-container {
+
+  .wa-assistant-panel :global(.wa-assistant-card) {
+    box-sizing: border-box;
     width: 100%;
+    min-width: 0;
+    background-color: var(--background-secondary);
+    border: 1px solid var(--background-modifier-border);
+    border-radius: 12px;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
   }
 </style>

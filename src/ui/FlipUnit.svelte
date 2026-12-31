@@ -8,7 +8,7 @@
   let currValue = value;
 
   let isFlipping = false;
-  let timeoutId: any = null;
+  let timeoutId: number | null = null;
 
   onDestroy(() => {
     if (timeoutId) clearTimeout(timeoutId);
@@ -26,9 +26,7 @@
 
     await tick();
 
-    // The animation takes 600ms.
-    // The animation takes 600ms.
-    timeoutId = setTimeout(() => {
+    timeoutId = window.setTimeout(() => {
       currValue = nextValue;
       isFlipping = false;
       timeoutId = null;
@@ -61,15 +59,16 @@
 <style>
   .flip-block {
     position: relative;
-    width: 60px;
-    height: 60px;
+    --flip-size: clamp(40px, 22cqi, 60px);
+    width: var(--flip-size);
+    height: var(--flip-size);
     perspective: 1000px;
     transform-style: preserve-3d;
     font-family: "JetBrains Mono", monospace, sans-serif;
     font-weight: 700;
-    font-size: 36px;
+    font-size: calc(var(--flip-size) * 0.6);
     color: var(--text-normal);
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+    box-shadow: var(--shadow-s);
     border-radius: 6px;
     background: var(--background-primary);
     user-select: none;
@@ -92,7 +91,7 @@
     height: 50%;
     overflow: hidden;
     /* Ensure opacity even if theme has transparency */
-    background-color: var(--background-secondary);
+    background-color: var(--background-primary);
     -webkit-backface-visibility: hidden;
     backface-visibility: hidden;
     /* Force GPU rendering and clarify layering */
@@ -104,7 +103,7 @@
   .digit-content {
     width: 100%;
     height: 200%; /* Relative to .card (50% of .flip-block) */
-    line-height: 60px; /* Should match .flip-block height */
+    line-height: var(--flip-size);
     text-align: center;
     position: absolute;
     left: 0;
@@ -132,7 +131,7 @@
     transform-origin: center top;
   }
   .lower-card .digit-content {
-    top: -30px;
+    top: calc(var(--flip-size) / -2);
   }
 
   /* Static Layers */

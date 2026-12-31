@@ -210,7 +210,6 @@ export default {
   "weather-stale": "Some forecasts are stale. Showing available data.",
   "weather-unavailable": "Weather unavailable. Check the city, API Host and API Key.",
   "weather-limited": "QWeather rate limit reached. Will retry later.",
-  "weather-alerts": "Weather alerts",
   "weather-alerts-failed": "Alerts unavailable. Check official advisories.",
   "weather-dismiss": "Dismiss alert",
   "weather-source": "QWeather",

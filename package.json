@@ -1,6 +1,6 @@
 {
   "name": "obsidian-work-assistant",
-  "version": "5.1.1",
+  "version": "5.1.2",
   "description": "Manage periodic notes and CalDAV tasks in the calendar, track writing and Pomodoro sessions, and check the weather.",
   "author": "Randy Allen",
   "main": "main.js",
@@ -81,7 +81,7 @@
     },
     "parse5@>=7 <8.1.1": "8.1.1",
     "rimraf@<4": "6.1.5",
-    "glob@<14.0.6": "14.0.9",
+    "glob@<15.0.14": "15.0.20",
     "minimatch@>=7 <11.0.25": "11.0.31"
   }
 }

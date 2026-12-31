@@ -116,61 +116,59 @@
   }
 </script>
 
-<div bind:this={bannerEl}>
+<div class="weather-container" bind:this={bannerEl}>
   {#if alertsFailed}
     <div class="wa-weather-status" role="status">{t("weather-alerts-failed")}</div>
   {/if}
   {#if visibleAlerts.length}
-    <WeatherWarningBanner {weatherService} city={weatherCache.locationName} warnings={visibleAlerts} />
+    <WeatherWarningBanner {weatherService} warnings={visibleAlerts} sources={credits.alertSources} />
   {/if}
-  {#if $settings.assistant.weather.enabled && $settings.assistant.weather.city?.trim()}
-    <div class="weather-banner compact" aria-busy={refreshing}>
-      <div class="weather-toolbar">
-        <a class="weather-provider" href={credits.href} title={updated || undefined}
-          target="_blank" rel="noopener noreferrer">{t("weather-source")}</a>
-        <span class="wa-weather-refresh" use:actionButton={{
-          label: t("weather-refresh"), tooltip: t("weather-refresh"), icon: "refresh-cw",
-          disabled: refreshing || !weatherService, click: () => void refresh(true)
-        }}></span>
-      </div>
-      {#if hasForecast}
-        <div class="weather-forecast">
-          <div class="weather-scroll-area">
-            {#each displayList as item}
-              <div class="weather-item" class:is-current={item.isCurrent}>
-                <span class="w-time">{item.time}</span>
-                <div class="w-icon" use:renderIcon={item.icon}></div>
-                <span class="w-temp">{item.temp}°C</span>
-                <span class="w-text" title={item.text}>{item.text}</span>
-              </div>
-            {/each}
-          </div>
-          {#if tomorrow}
-            <div class="weather-side-compact">
-              <div class="side-city" title={weatherCache.locationName}>
-                {t("weather-tomorrow")} · {weatherCache.locationName}
-              </div>
-              <div class="side-condition">
-                <span class="side-icon-sm" use:renderIcon={tomorrow.iconDay}></span>
-                <span class="side-text" title={tomorrow.textDay}>{tomorrow.textDay}</span>
-              </div>
-              <div class="side-range">
-                <span>{tomorrow.tempMax}°</span><span class="sep">/</span><span class="min">{tomorrow.tempMin}°</span>
-              </div>
-            </div>
-          {/if}
-        </div>
-      {/if}
-      {#if errors.length}
-        <div class="wa-weather-status" role="status">
-          {errors.includes("429") ? t("weather-limited") : hasForecast ? t("weather-stale") : t("weather-unavailable")}
-        </div>
-      {/if}
-      {#each credits.extra as source}
-        <div class="wa-weather-source">{source}</div>
-      {/each}
+  <div class="weather-banner wa-assistant-card" aria-busy={refreshing}>
+    <div class="weather-toolbar">
+      <a class="weather-provider" href={credits.href} title={updated || undefined}
+        target="_blank" rel="noopener noreferrer">{t("weather-source")}</a>
+      <span class="wa-weather-refresh" use:actionButton={{
+        label: t("weather-refresh"), tooltip: t("weather-refresh"), icon: "refresh-cw",
+        disabled: refreshing || !weatherService, click: () => void refresh(true)
+      }}></span>
     </div>
-  {/if}
+    {#if hasForecast}
+      <div class="weather-forecast">
+        <div class="weather-scroll-area">
+          {#each displayList as item}
+            <div class="weather-item" class:is-current={item.isCurrent}>
+              <span class="w-time">{item.time}</span>
+              <div class="w-icon" use:renderIcon={item.icon}></div>
+              <span class="w-temp">{item.temp}°C</span>
+              <span class="w-text" title={item.text}>{item.text}</span>
+            </div>
+          {/each}
+        </div>
+        {#if tomorrow}
+          <div class="weather-side-compact">
+            <div class="side-city" title={weatherCache.locationName}>
+              {t("weather-tomorrow")} · {weatherCache.locationName}
+            </div>
+            <div class="side-condition">
+              <span class="side-icon-sm" use:renderIcon={tomorrow.iconDay}></span>
+              <span class="side-text" title={tomorrow.textDay}>{tomorrow.textDay}</span>
+            </div>
+            <div class="side-range">
+              <span>{tomorrow.tempMax}°</span><span class="sep">/</span><span class="min">{tomorrow.tempMin}°</span>
+            </div>
+          </div>
+        {/if}
+      </div>
+    {/if}
+    {#if errors.length}
+      <div class="wa-weather-status" role="status">
+        {errors.includes("429") ? t("weather-limited") : hasForecast ? t("weather-stale") : t("weather-unavailable")}
+      </div>
+    {/if}
+    {#each credits.extra as source}
+      <div class="wa-weather-source">{source}</div>
+    {/each}
+  </div>
 </div>
 
 <style>
@@ -208,12 +206,8 @@
     color: var(--text-accent);
     text-decoration: underline;
   }
-  .weather-banner.compact {
-    background-color: var(--background-secondary);
-    border-radius: 12px;
+  .weather-banner {
     overflow: hidden;
-    border: 1px solid var(--background-modifier-border);
-    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
   }
   .weather-forecast {
     display: flex;

@@ -63,7 +63,7 @@
     cursor: pointer;
     font-size: 0.65em;
     height: 100%;
-    padding: 4px;
+    padding: 4px clamp(1px, 1.4cqi, 4px);
     text-align: center;
     transition:
       background-color 0.1s ease-in,

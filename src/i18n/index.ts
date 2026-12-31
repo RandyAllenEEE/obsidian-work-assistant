@@ -211,7 +211,6 @@ export interface Translation {
   "weather-stale": string;
   "weather-unavailable": string;
   "weather-limited": string;
-  "weather-alerts": string;
   "weather-alerts-failed": string;
   "weather-dismiss": string;
   "weather-source": string;

@@ -89,7 +89,7 @@
   }
 </script>
 
-<section class="task-list" aria-label={t("tasks-title")}>
+<section class="task-list wa-assistant-card" aria-label={t("tasks-title")}>
   <div class="task-list-header">
     <div>
       <h3>{t("tasks-title")}</h3>
@@ -170,13 +170,13 @@
 
 <style>
   .task-list {
-    border-top: 1px solid var(--background-modifier-border);
-    margin: 8px 8px 0;
-    padding-top: 10px;
+    padding: 10px 12px;
+    overflow-wrap: anywhere;
   }
 
   .task-list-header {
-    align-items: flex-start;
+    flex-wrap: wrap;
+    align-items: center;
     display: flex;
     gap: 8px;
     justify-content: space-between;

@@ -1,5 +1,11 @@
 # Release notes
 
+## 5.1.2
+
+- Match the flip clock, calendar, tasks and weather cards across light and dark themes. Keep narrow sidebars usable and skip disabled widgets without gaps.
+- Use one borderless, tinted row per weather alert. Select the headline to read the alert, instructions and attribution or dismiss that alert. Remove the repeated city header, timestamp and duplicate sender.
+- Update the development dependencies glob and js-yaml.
+
 ## 5.1.1
 
 - Display the calendar year and month on one line as `YYYY/MM`. Select either part to open its corresponding note.
