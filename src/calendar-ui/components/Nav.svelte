@@ -23,7 +23,7 @@
 </script>
 
 <div class="nav" class:is-mobile={Platform.isMobile}>
-  <h3 class="title wa-card-title">
+  <h3 class="title">
     <span class="year" use:actionButton={{
       click: e => onClickYear?.(e, displayedMonth),
       label: t("periodic-note-heading-year") + " " + displayedMonth.format("YYYY")
@@ -68,12 +68,10 @@
     align-items: baseline;
     flex: none;
     white-space: nowrap;
-    font-variant-numeric: tabular-nums;
+    margin: 0;
   }
 
   .title :global(button.work-inline-button) {
-    font: inherit;
-    letter-spacing: inherit;
     width: auto;
     white-space: nowrap;
   }

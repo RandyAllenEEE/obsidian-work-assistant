@@ -126,9 +126,7 @@
     width: 100%;
   }
 
-  /* Some themes style the year and month separately via the calendar ID. */
-  .wa-assistant-panel :global(.wa-card-title),
-  .wa-assistant-panel :global(#calendar-container :is(.wa-card-title, .year, .month)) {
+  .wa-assistant-panel :global(.wa-card-title) {
     color: var(--text-normal);
     font-size: 0.9rem;
     font-weight: 600;
